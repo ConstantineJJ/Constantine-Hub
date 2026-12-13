@@ -134,6 +134,14 @@ agent access. [Setup and verification](adapters/nvidia-app/README.md).
 
 ### Installing updates
 
+**0.6.2** applies the shared-stdio connection fix to **Local Files MCP**. Hub-owned
+file tunnels now use `--mcp.max-concurrent-requests 1` on Start, Restart and recovery,
+preventing concurrent tunnel workers from misrouting responses and closing the
+file server's pipe. The fix is part of ConHub itself and works with existing
+Local Files profiles, including servers installed separately from the Hub bundle.
+File requests run sequentially, so a slow operation delays queued requests.
+External Local Files launchers must apply the same option themselves.
+
 **0.5.6** fixes confirmed Godot stdio connection failures. Its investigation and
 acceptance limits are recorded in [the review report](docs/reviews/godot-mcp-2026-11-05-final.md).
 ReConnect remains opt-in: two failed connection checks precede the existing

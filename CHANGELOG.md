@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.2 — 2026-12-13
+
+### Fixed
+- Apply the existing shared-stdio transport workaround to Hub-owned Local Files MCP tunnels: every Start, Restart and recovery launch uses `--mcp.max-concurrent-requests 1`. Concurrent tunnel workers could misroute responses and close the shared pipe, terminating the file server while the tunnel stayed alive and reported a missing/exited command PID.
+- Deliver the fix in ConHub's tunnel launcher, so existing Local Files profiles and separately installed Python servers benefit from the normal Hub update.
+
+### Validation
+- Add a real-process Local Files launch regression covering Start, Restart and recovery after a dead MCP child. Existing stale-health detection and external-process ownership checks remain in place.
+
+### Notes
+- Local Files requests now run sequentially within a Hub-owned tunnel; a slow file operation delays queued requests. External launchers need to supply the same concurrency option themselves.
+- Keep the stable update ZIP/checksum names and existing configuration compatible with 0.6.1.
+
 ## 0.6.1 — 2026-11-19
 
 ### Added

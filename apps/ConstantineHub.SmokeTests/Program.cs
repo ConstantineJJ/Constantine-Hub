@@ -18,6 +18,13 @@ internal static class Program
             return ExportFixture(exportDirectory);
         if (args is ["run", "--profile", var profile])
             return TunnelLifecycleTests.Serve(profile);
+        if (args is ["run", "--profile", var serializedProfile, "--mcp.max-concurrent-requests", "1"])
+            return TunnelLifecycleTests.Serve(serializedProfile);
+        if (args is ["run", ..])
+        {
+            Console.Error.WriteLine("Unsupported fixture tunnel arguments.");
+            return 2;
+        }
         if (args is ["--helper-package", var package])
         {
             HelperLifecycleTests.Run(package).GetAwaiter().GetResult();
@@ -73,6 +80,7 @@ internal static class Program
             TestUpdater();
             PackageRetirementTests.Run();
             TunnelLifecycleTests.Run();
+            LocalFilesTunnelTests.Run();
             TestPluginInstaller(args.Length == 2 && args[0] == "--plugin-client" ? args[1] : null);
             // A hosted CI runner has no workstation Godot project/configuration.
             var fixture = Path.Combine(AppContext.BaseDirectory, "smoke-fixture-" + Guid.NewGuid().ToString("N"));

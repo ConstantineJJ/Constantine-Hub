@@ -11,6 +11,11 @@ internal sealed class LocalFilesAdapter : TunnelProfileAdapterBase
     public override string Id => "local-files";
     public override string DisplayName => "Local Files MCP";
 
+    // tunnel-client main stdio shares one reader. Concurrent workers can consume
+    // another request's response and close the shared pipe, as with Godot.
+    protected override IReadOnlyList<string> TunnelRunArguments =>
+        [.. base.TunnelRunArguments, "--mcp.max-concurrent-requests", "1"];
+
     internal LocalFilesSummary SettingsSummary => LocalFilesSettingsStore.GetSummary();
 
     public override async Task StartAsync(CancellationToken cancellationToken = default)

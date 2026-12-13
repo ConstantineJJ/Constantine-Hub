@@ -15,6 +15,11 @@ internal static class TunnelLifecycleTests
         var profile = TunnelProfile.Load(name);
         var listener = new TcpListener(IPAddress.Loopback, profile.HealthPort);
         listener.Start();
+        File.AppendAllText(profile.ProfilePath + ".launches.jsonl", JsonSerializer.Serialize(new
+        {
+            pid = Environment.ProcessId,
+            arguments = Environment.GetCommandLineArgs().Skip(1).ToArray()
+        }) + Environment.NewLine);
         while (true)
         {
             using var client = listener.AcceptTcpClient();
@@ -79,7 +84,7 @@ internal static class TunnelLifecycleTests
             external = Process.Start(start)!;
             using var adapter = new TestAdapter();
             Require(adapter.Arguments.SequenceEqual(new[] { "run", "--profile", "smoke-tunnel" }),
-                "non-Godot tunnel launch arguments remain unchanged");
+                "default tunnel launch arguments remain unchanged");
             WaitReady();
             Require(adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.External, "pre-existing tunnel remains external");
             adapter.StartAsync().GetAwaiter().GetResult();

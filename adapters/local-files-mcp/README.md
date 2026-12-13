@@ -119,10 +119,16 @@ $env:CONTROL_PLANE_API_KEY = "YOUR_RUNTIME_KEY"
   --mcp-command "E:/PATH/TO/Constantine-Hub/adapters/local-files-mcp/run_local_files_mcp.cmd"
 
 & $tc doctor --profile constantine-files --explain
-& $tc run --profile constantine-files
+& $tc run --profile constantine-files --mcp.max-concurrent-requests 1
 ```
 
 `8081` is reserved for Local Files so the existing Blender tunnel can keep `8080`.
+
+ConHub 0.6.2 and later adds the concurrency option automatically to its own
+Local Files tunnel launches. Keep it on manual launches too: the affected
+`tunnel-client` shares one stdio response reader across workers, so concurrent
+requests can close the pipe and leave the tunnel running after the MCP child
+exits. One active worker serializes file requests; slow operations delay the queue.
 
 Check in another PowerShell window:
 

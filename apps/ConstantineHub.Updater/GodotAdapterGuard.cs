@@ -45,7 +45,9 @@ internal static class GodotAdapterGuard
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var argument in new[] { "-I", "-B", script }) start.ArgumentList.Add(argument);
+        foreach (var argument in new[] { "-I", "-B", "-X", "utf8", script }) start.ArgumentList.Add(argument);
+        start.StandardOutputEncoding = System.Text.Encoding.UTF8;
+        start.StandardErrorEncoding = System.Text.Encoding.UTF8;
         try
         {
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Python did not start.");

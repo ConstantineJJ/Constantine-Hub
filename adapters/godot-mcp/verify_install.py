@@ -15,6 +15,7 @@ Exit codes keep a detected rollback apart from a machine that is not configured:
   1  ADAPTER_REGRESSION   stale or substituted adapter/addon (the updater rolls back)
   3  TOOLS_C_NOT_CONFIGURED  adapter OK; no Tools_C root to check against
   4  TOOLS_C_INCOMPLETE   adapter OK; the configured Tools_C catalog or router is broken
+  5  VERIFY_ERROR         the check itself failed unexpectedly (never reported as a regression)
 """
 from __future__ import annotations
 
@@ -129,10 +130,31 @@ def verify(tools_c_root: str | None = None, acceptance: bool = False) -> dict:
     return report
 
 
-EXIT = {"OK": 0, "ADAPTER_REGRESSION": 1, "TOOLS_C_NOT_CONFIGURED": 3, "TOOLS_C_INCOMPLETE": 4}
+EXIT = {"OK": 0, "ADAPTER_REGRESSION": 1, "TOOLS_C_NOT_CONFIGURED": 3, "TOOLS_C_INCOMPLETE": 4, "VERIFY_ERROR": 5}
+
+
+def _utf8_streams() -> None:
+    # A redirected Windows console defaults to the ANSI code page (cp1252), which
+    # cannot print the Russian acceptance prompt. Never let output encoding decide a verdict.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
 
 
 def main(argv: list[str] | None = None) -> int:
+    _utf8_streams()
+    try:
+        return _main(argv)
+    except SystemExit:
+        raise
+    except BaseException as exc:  # noqa: BLE001 - exit 1 is reserved for a detected regression
+        print(f"VERIFY_ERROR {type(exc).__name__}: {exc}", file=sys.stderr)
+        return EXIT["VERIFY_ERROR"]
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tools-c-root")
     parser.add_argument("--acceptance", action="store_true", help="also require both Godot profile documents for the jump prompt")

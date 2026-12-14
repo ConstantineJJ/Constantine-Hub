@@ -52,7 +52,8 @@ the bundled addon 0.2.0 or later, then checks the configured Tools_C catalog
 (`--tools-c-root`, else `tools_c_root` from the ConHub config, else
 `TOOLS_C_ROOT`). Exit codes: `0` OK, `1` adapter regression (stale or
 substituted copy), `3` Tools_C not configured, `4` configured Tools_C catalog
-or router incomplete. `--self-test` then runs the bundled unit tests against the
+or router incomplete, `5` the check itself failed (never treated as a regression).
+Output is UTF-8 regardless of the console code page. `--self-test` then runs the bundled unit tests against the
 same copy.
 
 The ConHub updater runs this check after applying an update. Exit `1` fails the

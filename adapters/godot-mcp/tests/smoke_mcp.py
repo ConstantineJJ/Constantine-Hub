@@ -30,7 +30,18 @@ def make_fixture(root: Path) -> tuple[Path, dict[str, str]]:
     (project / "large.txt").write_text("\x01" * 300_000, encoding="utf-8")
     (tools_c / "docs").mkdir(parents=True)
     (tools_c / "docs" / "foundation.md").write_text("# foundation\nCI contract\n", encoding="utf-8")
-    for name in ("godot-project", "godot-asset-integration", "verification"):
+    skills = ("godot-project", "godot-asset-integration", "godot-gameplay-implementation",
+              "godot-runtime-evidence", "verification")
+    (tools_c / "manifest.json").write_text(json.dumps({
+        "skills": [{"id": name, "path": f"skills/{name}/SKILL.md"} for name in skills]
+    }), encoding="utf-8")
+    (tools_c / "tools").mkdir()
+    (tools_c / "tools/mcp_runtime.py").write_text(
+        "def route_task(task, *, root):\n"
+        "    return ['godot-gameplay-implementation', 'godot-runtime-evidence']\n",
+        encoding="utf-8",
+    )
+    for name in skills:
         skill_dir = tools_c / "skills" / name
         skill_dir.mkdir(parents=True)
         (skill_dir / "SKILL.md").write_text(f"# {name}\nCI skill\n", encoding="utf-8")
@@ -59,6 +70,13 @@ async def main() -> None:
                 assert not missing, f"Missing MCP tools: {missing}"
                 skill_result = await session.call_tool("godot_list_skills", {})
                 assert not skill_result.is_error, skill_result
+                context = await session.call_tool("godot_get_skill_context", {"task": "Test a jump in Godot."})
+                assert not context.is_error, context
+                for name in ("godot-gameplay-implementation", "godot-runtime-evidence"):
+                    assert name in skill_result.content[0].text
+                    assert f"skills/{name}/SKILL.md" in context.content[0].text
+                    direct = await session.call_tool("godot_read_skill", {"name": name})
+                    assert not direct.is_error and f"# {name}" in direct.content[0].text
                 list_result = await session.call_tool("godot_list_project_files", {"path": "res://", "recursive": False})
                 assert not list_result.is_error, list_result
                 oversized = await session.call_tool("godot_read_project_file", {"path": "res://large.txt"})

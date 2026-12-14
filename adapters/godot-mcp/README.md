@@ -6,6 +6,24 @@ package identifiers and MCP tool names remain compatible.
 The launcher explicitly loads its adjacent `src` directory, so a reused Python
 environment cannot silently select an older editable-install source checkout.
 
+## Tools_C skill routing
+
+Set `tools_c_root` to a trusted Tools_C installation outside the game project.
+The adapter discovers Godot skills and verification from its manifest. For
+each context request it runs the configured Tools_C Python router in an
+isolated interpreter, keeps the Godot owners and includes project and
+verification guidance once. The request travels on stdin. The checkout
+supplies executable code and must be controlled by the operator.
+
+With Tools_C 4.4.5, `godot_list_skills` should report five skills.
+Ask `godot_get_skill_context` to implement a jump in Godot and run a headless
+scenario. Expect both `godot-gameplay-implementation` and
+`godot-runtime-evidence`, plus `router: Tools_C`. Installations without
+the router report `legacy`. A broken installed router raises an error.
+To run the bilingual integration cases, set `TEST_TOOLS_C_ROOT` to the
+trusted checkout before running unittest. Restart only the Godot MCP
+server after updating the adapter and repeat the check on the live bridge.
+
 ## Bounded scene-tree queries
 
 `godot_get_scene_tree` retains `target`, `max_depth` and `include_internal`.

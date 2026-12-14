@@ -93,7 +93,7 @@
 
   <ItemGroup Condition="Exists('..\..\adapters\godot-mcp')">
     <Content Include="..\..\adapters\godot-mcp\**\*"
-             Exclude="..\..\adapters\godot-mcp\.venv\**\*;..\..\adapters\godot-mcp\**\__pycache__\**\*;..\..\adapters\godot-mcp\**\*.pyc"
+             Exclude="..\..\adapters\godot-mcp\.venv\**\*;..\..\adapters\godot-mcp\**\__pycache__\**\*;..\..\adapters\godot-mcp\**\*.pyc;..\..\adapters\godot-mcp\**\*.bak-*;..\..\adapters\godot-mcp\**\*.egg-info\**\*;..\..\adapters\godot-mcp\**\.pytest_cache\**\*"
              Link="adapters\godot-mcp\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

@@ -10,10 +10,16 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "mcp>=2,<3",
+  "pywin32>=310; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<9"]
+inspection = [
+  "PyYAML>=6.0.4", "defusedxml>=0.7.1", "ijson>=3.6.0", "tomli>=2; python_version < '3.11'",
+  "apsw>=3.51.3",
+  "backports.zstd; python_version < '3.14'",
+]
+test = ["PyYAML>=6.0.4", "defusedxml>=0.7.1", "ijson>=3.6.0", "tomli>=2; python_version < '3.11'", "pytest>=8,<9", "psutil>=6", "apsw>=3.51.3", "backports.zstd; python_version < '3.14'"]
 
 [project.scripts]
 constantine-local-files-mcp = "local_files_mcp.server:main"

@@ -12,17 +12,20 @@ Write-Host "Constantine Local Files MCP v0.1 setup"
 Write-Host "Source: $Here"
 
 if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    throw "Python launcher 'py' was not found. Install Python 3.10+ first."
+    throw "Python launcher 'py' was not found. Install 64-bit Python 3.10+ first."
 }
 
 if (-not (Test-Path $Python)) {
     Write-Host "Creating virtual environment..."
     & py -3 -m venv $Venv
+    if ($LASTEXITCODE -ne 0) { throw "Could not create the virtual environment." }
 }
 
 Write-Host "Installing Local Files MCP..."
 & $Python -m pip install --upgrade pip
-& $Python -m pip install -e $Here
+if ($LASTEXITCODE -ne 0) { throw "Could not upgrade pip." }
+& $Python -m pip install -e "${Here}[inspection]"
+if ($LASTEXITCODE -ne 0) { throw "Could not install the inspection dependencies." }
 
 $ConfigDir = Split-Path -Parent $ConfigPath
 New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null

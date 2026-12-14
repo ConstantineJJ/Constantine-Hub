@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Godot MCP for Tools_C 4.5.0 "Godot Fix"
+
+### Fixed
+
+- Godot MCP lists every `godot-*` owner plus `verification` from the Tools_C manifest again. The 0.7.1 release had restored the fixed three-skill adapter, so `godot-gameplay-implementation` and `godot-runtime-evidence` were unreadable while `verified` stayed true.
+- A headless Godot import or automation run beside an open editor or game no longer logs "failed to listen" errors. The project addon (0.2.0) opens 6262 only in an interactive editor and 6263 only in windowed runs, never registers its autoload during imports, and reports a busy port as a warning. ConHub reports older project addons as outdated so the update replaces them.
+
+### Changed
+
+- Skill context comes from Tools_C `mcp_runtime.context()`: same documents, receipts and continuation as the Blender bridge. No route keeps `ok: false`; owners outside Godot are listed as handoff.
+
+### Added
+
+- `verify_install.py` checks the delivered adapter copy and the configured Tools_C catalog. The updater runs it after applying an update and rolls back a stale adapter. CI verifies the published package, a real v0.7.1 upgrade and the 0.7.1 downgrade replay, with mandatory Godot 4.8 engine and Tools_C integration tests.
+
 ## 0.7.1 — 2026-12-14
 
 - Report Local Files MCP 0.2.0 during initialization and verify agreement with the information tool during setup.

@@ -9,20 +9,39 @@ environment cannot silently select an older editable-install source checkout.
 ## Tools_C skill routing
 
 Set `tools_c_root` to a trusted Tools_C installation outside the game project.
-The adapter discovers Godot skills and verification from its manifest. For
-each context request it runs the configured Tools_C Python router in an
-isolated interpreter, keeps the Godot owners and includes project and
-verification guidance once. The request travels on stdin. The checkout
-supplies executable code and must be controlled by the operator.
+The checkout supplies executable code and must be controlled by the operator.
 
-With Tools_C 4.4.5, `godot_list_skills` should report five skills.
-Ask `godot_get_skill_context` to implement a jump in Godot and run a headless
-scenario. Expect both `godot-gameplay-implementation` and
-`godot-runtime-evidence`, plus `router: Tools_C`. Installations without
-the router report `legacy`. A broken installed router raises an error.
-To run the bilingual integration cases, set `TEST_TOOLS_C_ROOT` to the
-trusted checkout before running unittest. Restart only the Godot MCP
-server after updating the adapter and repeat the check on the live bridge.
+- **Catalog.** `godot_list_skills` reads `manifest.json` and lists every
+  `godot-*` owner plus `verification`, so future owners appear without an
+  adapter change. A manifest of Tools_C 4.4.5 or later must declare at least
+  `godot-project`, `godot-asset-integration`, `godot-gameplay-implementation`,
+  `godot-runtime-evidence` and `verification`; a truncated catalog, a missing
+  `SKILL.md`, a missing foundation or a missing router reports
+  `verified: false` with the reason in `problems`. A malformed manifest is an
+  error, never a silent fallback.
+- **Context.** `godot_get_skill_context(task, max_chars, known_documents,
+  requested_documents)` calls Tools_C `mcp_runtime.context()` in an isolated
+  interpreter (`-I -B -S`, JSON request on stdin) and returns its routing,
+  `documents`, `missing_documents`, `conditional_documents` and `receipts`.
+  `skills` lists the delivered owners, `content` joins the delivered SOURCE
+  blocks once in Tools_C order. Owners outside the Godot scope are listed in
+  `handoff_owners`; they are not executed here.
+- **Status.** `COMPLETE`, `INCOMPLETE` (continue `missing_documents` with
+  `known_documents=receipts`), or `NO_ROUTE` (`ok: false`; `godot-project` is
+  attached only as a labelled `fallback_reference`; Tools_C 4.5.0
+  `candidates`/`clarify` are passed through and are not loaded skills). A
+  failing router process is a tool error. Results stay under 1 MiB.
+- **Legacy.** An installation without `manifest.json` reports
+  `catalog_source: legacy`, `verified: false` and `router: legacy`. A manifest
+  installation never falls back to legacy routing.
+
+Requests sent directly to this bridge get a leading `Godot ` engine scope when
+the text names no engine; negations and exact owner IDs are passed unchanged.
+
+To run the bilingual integration cases, set
+`TEST_TOOLS_C_ROOT` to a trusted checkout before running unittest. Restart only
+the Godot MCP server after updating the adapter and repeat the check on the live
+bridge.
 
 ## Bounded scene-tree queries
 

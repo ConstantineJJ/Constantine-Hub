@@ -21,6 +21,33 @@ EXPECTED_TOOLS = {
     "godot_get_skill_context",
 }
 
+# Minimal stand-in for Tools_C mcp_runtime: same context() shape, no budget logic.
+STUB_RUNTIME = """
+def route_task(task, *, root):
+    task = task.strip()
+    if task.startswith(("godot-", "verification")):
+        return [task]
+    return ['godot-gameplay-implementation', 'godot-runtime-evidence']
+
+def context(root, task, max_chars=60000, known_documents=None, requested_documents=()):
+    owners = route_task(task, root=root)
+    rows, seen = [], set()
+    for name in owners:
+        paths = ['docs/foundation.md', 'skills/%s/SKILL.md' % name]
+        if name == owners[0]:
+            paths += list(requested_documents)
+        parts = []
+        for path in paths:
+            if path in seen:
+                continue
+            seen.add(path)
+            parts.append('SOURCE: ' + path + chr(10) + chr(10) + (root / path).read_text(encoding='utf-8'))
+        rows.append(dict(name=name, ok=True, content=(chr(10) * 2).join(parts), missing_documents=[], document_paths=paths))
+    documents = [dict(path=p, sha256='0' * 64, characters=1, status='delivered') for p in sorted(seen)]
+    return dict(ok=True, task=task, skills=rows, documents=documents, missing_documents=[],
+                conditional_documents=[], receipts={}, routing=dict(owners=owners), error=None)
+"""
+
 def make_fixture(root: Path) -> tuple[Path, dict[str, str]]:
     project = root / "project"
     tools_c = root / "Tools_C"
@@ -33,14 +60,11 @@ def make_fixture(root: Path) -> tuple[Path, dict[str, str]]:
     skills = ("godot-project", "godot-asset-integration", "godot-gameplay-implementation",
               "godot-runtime-evidence", "verification")
     (tools_c / "manifest.json").write_text(json.dumps({
+        "version": "4.4.5",
         "skills": [{"id": name, "path": f"skills/{name}/SKILL.md"} for name in skills]
     }), encoding="utf-8")
     (tools_c / "tools").mkdir()
-    (tools_c / "tools/mcp_runtime.py").write_text(
-        "def route_task(task, *, root):\n"
-        "    return ['godot-gameplay-implementation', 'godot-runtime-evidence']\n",
-        encoding="utf-8",
-    )
+    (tools_c / "tools/mcp_runtime.py").write_text(STUB_RUNTIME, encoding="utf-8")
     for name in skills:
         skill_dir = tools_c / "skills" / name
         skill_dir.mkdir(parents=True)
@@ -70,6 +94,7 @@ async def main() -> None:
                 assert not missing, f"Missing MCP tools: {missing}"
                 skill_result = await session.call_tool("godot_list_skills", {})
                 assert not skill_result.is_error, skill_result
+                assert json.loads(skill_result.content[0].text)["verified"] is True, skill_result
                 context = await session.call_tool("godot_get_skill_context", {"task": "Test a jump in Godot."})
                 assert not context.is_error, context
                 for name in ("godot-gameplay-implementation", "godot-runtime-evidence"):

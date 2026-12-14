@@ -35,8 +35,13 @@ async def godot_status() -> dict:
         "project_root": str(_settings.project_root),
         "editor_bridge": {"endpoint": f"{_settings.editor_host}:{_settings.editor_port}", "connected": False},
         "runtime_bridge": {"endpoint": f"{_settings.runtime_host}:{_settings.runtime_port}", "connected": False},
-        "skills": _skills.list_skills(),
     }
+    try:
+        result["skills"] = _skills.list_skills()
+    except Exception as exc:
+        # A broken Tools_C installation must stay visible without hiding bridge status.
+        result["skills"] = {"verified": False, "problems": [str(exc)]}
+        result["skills_error"] = str(exc)
     for name, bridge in (("editor", _editor), ("runtime", _runtime)):
         try:
             result[name] = await _call(bridge, "status")
@@ -195,9 +200,16 @@ def godot_read_skill(name: str) -> dict:
     return _skills.read_skill(name)
 
 @mcp.tool()
-def godot_get_skill_context(task: str) -> dict:
-    """Load canonical Tools_C Godot procedures relevant to a task before editing or QA."""
-    return _skills.context_for_task(task)
+def godot_get_skill_context(task: str, max_chars: int = 60000,
+                            known_documents: dict[str, str] | None = None,
+                            requested_documents: list[str] | None = None) -> dict:
+    """Load canonical Tools_C procedures for a task through the central Tools_C router.
+
+    ok=false means context is incomplete or no route exists; continue missing_documents
+    with known_documents=receipts, or answer clarify/candidates. Candidates are not loaded skills.
+    """
+    return _skills.context_for_task(task, max_chars=max_chars, known_documents=known_documents,
+                                    requested_documents=requested_documents)
 
 def main() -> None:
     mcp.run()

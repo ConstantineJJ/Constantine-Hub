@@ -134,6 +134,14 @@ agent access. [Setup and verification](adapters/nvidia-app/README.md).
 
 ### Installing updates
 
+**0.8.0** restores the Godot MCP adapter for Tools_C 4.5.0 and 4.4.5. It lists
+all five Godot owners and reads documents through the central Tools_C context.
+ConHub shows the project add-on 0.1.0 as outdated; update it in each project.
+Add-on 0.2.0 stays off during headless imports and automation. The updater checks the
+delivered adapter and rolls back a stale copy. To check an installation manually, run
+`adapters\godot-mcp\verify_install.py` with the adapter's Python. See the
+[Godot MCP README](adapters/godot-mcp/README.md#installed-copy-check).
+
 **0.7.1** fixes Local Files MCP version reporting during initialization.
 For an external installation, see the [optional migration and rollback guide](adapters/local-files-mcp/migration/README.md).
 The scripts ship in `adapters/local-files-inspection/migration`. If you already

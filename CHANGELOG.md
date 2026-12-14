@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Godot MCP for Tools_C 4.5.0 "Godot Fix"
+## 0.8.0 — 2026-12-15 — Godot MCP for Tools_C 4.5.0 "Godot Fix"
 
 ### Fixed
 

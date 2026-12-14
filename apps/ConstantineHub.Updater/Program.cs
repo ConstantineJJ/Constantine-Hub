@@ -42,9 +42,16 @@ internal static class Program
 
             var replaced = new List<string>();
             var created = new List<string>();
+            var adapterGuarded = GodotAdapterGuard.IsGuarded(target);
             try
             {
                 ApplyFiles(source, target, backupRoot, replaced, created, FileWaitTimeout);
+
+                var adapterCheck = GodotAdapterGuard.Check(target, adapterGuarded);
+                Log(logPath, $"Godot adapter installed-copy check: {adapterCheck.Verdict} (exit {adapterCheck.ExitCode?.ToString() ?? "n/a"}). {adapterCheck.Detail}");
+                if (adapterCheck.Verdict == AdapterVerdict.Regression)
+                    throw new InvalidOperationException("The delivered Godot MCP adapter failed its installed-copy check and was rolled back. " +
+                        adapterCheck.Detail.Split('\n').FirstOrDefault(line => line.StartsWith("FAIL ", StringComparison.Ordinal))?.Trim());
 
                 var restartPath = Path.Combine(target, restartName);
                 if (!File.Exists(restartPath))

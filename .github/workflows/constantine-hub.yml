@@ -125,6 +125,41 @@ jobs:
             if (-not (Test-Path "$root/$name")) { throw "Claudius channel file was not bundled: $name" }
           }
 
+      - name: Tools_C checkout for the delivered Godot adapter check
+        uses: actions/checkout@v4
+        with:
+          repository: ConstantineJJ/Tools-C
+          ref: a87ddcb3e74178ae0cb75a2309a1502cb0469329
+          path: artifacts/tools-c
+
+      - name: Delivered Godot adapter - installed-copy check on the published package
+        shell: pwsh
+        run: |
+          $adapter = 'artifacts/ConstantineHub-win-x64/adapters/godot-mcp'
+          $leaks = Get-ChildItem -LiteralPath $adapter -Recurse -Force | Where-Object { $_.Name -like '*.bak-*' -or $_.Name -like '*.egg-info' -or $_.Name -eq '.venv' -or $_.Name -eq '__pycache__' }
+          if ($leaks) { throw "Local files leaked into the package: $($leaks.FullName -join ', ')" }
+          python -m venv artifacts/adapter-check-venv
+          $py = 'artifacts/adapter-check-venv/Scripts/python.exe'
+          & $py -m pip install --quiet "mcp>=2.2.0"
+          # -I: no PYTHONPATH, no user site, no CWD import; verify_install loads only the published src.
+          & $py -I -B "$adapter/verify_install.py" --tools-c-root artifacts/tools-c --acceptance
+          if ($LASTEXITCODE -ne 0) { throw "Published Godot adapter failed verify_install ($LASTEXITCODE)." }
+          "ADAPTER_CHECK_PYTHON=$((Resolve-Path $py).Path)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Updater Godot adapter guard (regression detection and rollback)
+        timeout-minutes: 2
+        run: dotnet run --project apps/ConstantineHub.SmokeTests -c Release -- --adapter-guard "${{ env.ADAPTER_CHECK_PYTHON }}"
+
+      - name: Real v0.7.1 to current upgrade, then 0.7.1 adapter re-applied must be rolled back
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri 'https://github.com/ConstantineJJ/Constantine-Hub/releases/download/v0.7.1/ConstantineHub-win-x64.zip' -OutFile artifacts/previous-071.zip
+          if ((Get-FileHash artifacts/previous-071.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '650cef189812343afbb1f4419a009ded4c36799a608f8c48bbb43b338ee50762') { throw 'v0.7.1 checksum mismatch.' }
+          Expand-Archive artifacts/previous-071.zip artifacts/previous-071
+          dotnet run --project apps/ConstantineHub.SmokeTests -c Release -- --adapter-upgrade artifacts/previous-071 artifacts/ConstantineHub-win-x64 "${{ env.ADAPTER_CHECK_PYTHON }}"
+          if ($LASTEXITCODE -ne 0) { throw 'v0.7.1 adapter upgrade/rollback fixture failed.' }
+
       - name: Verify the six Jensen animation layers
         shell: pwsh
         run: |

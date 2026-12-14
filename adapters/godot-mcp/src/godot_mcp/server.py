@@ -28,6 +28,14 @@ async def _call(bridge: JsonLineBridge, op: str, **params: Any) -> Any:
     except BridgeError as exc:
         raise ToolError(str(exc)) from exc
 
+def _adapter_identity() -> dict:
+    """Which adapter copy is actually running; lets ConHub detect a stale or substituted install."""
+    from . import FEATURES, __file__ as package_file, __version__
+    from . import skills_service
+    return {"version": __version__, "features": list(FEATURES), "package_file": package_file,
+            "skills_service_file": skills_service.__file__}
+
+
 @mcp.tool()
 async def godot_status() -> dict:
     """Check Godot editor/runtime bridge connectivity plus project and canonical Tools_C context."""
@@ -42,6 +50,7 @@ async def godot_status() -> dict:
         # A broken Tools_C installation must stay visible without hiding bridge status.
         result["skills"] = {"verified": False, "problems": [str(exc)]}
         result["skills_error"] = str(exc)
+    result["adapter"] = _adapter_identity()
     for name, bridge in (("editor", _editor), ("runtime", _runtime)):
         try:
             result[name] = await _call(bridge, "status")

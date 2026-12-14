@@ -84,7 +84,11 @@ def make_fixture(root: Path) -> tuple[Path, dict[str, str]]:
 async def main() -> None:
     with tempfile.TemporaryDirectory(prefix="constantine-godot-ci-") as tmp:
         project, env = make_fixture(Path(tmp))
-        params = StdioServerParameters(command=sys.executable, args=["-m", "godot_mcp.server"], env=env)
+        # SMOKE_SERVER_COMMAND runs a delivered copy the standard way (run_godot_mcp.cmd);
+        # SMOKE_EXPECT_ADAPTER_ROOT then proves which copy actually answered.
+        command = os.environ.get("SMOKE_SERVER_COMMAND")
+        params = (StdioServerParameters(command=command, args=[], env=env) if command
+                  else StdioServerParameters(command=sys.executable, args=["-m", "godot_mcp.server"], env=env))
         async with stdio_client(params) as (read_stream, write_stream):
             async with ClientSession(read_stream, write_stream) as session:
                 await session.initialize()
@@ -108,6 +112,14 @@ async def main() -> None:
                 assert oversized.is_error and "budget" in oversized.content[0].text, oversized
                 after_error = await session.call_tool("godot_status", {})
                 assert not after_error.is_error, after_error
+                identity = json.loads(after_error.content[0].text)["adapter"]
+                assert set(identity["features"]) >= {"manifest-catalog", "central-context", "headless-safe-addon"}, identity
+                expected_root = os.environ.get("SMOKE_EXPECT_ADAPTER_ROOT")
+                if expected_root:
+                    for key in ("package_file", "skills_service_file"):
+                        loaded = Path(identity[key]).resolve()
+                        assert loaded.is_relative_to(Path(expected_root).resolve() / "src"), (key, loaded)
+                    print("Delivered adapter answered from:", identity["package_file"])
                 # Concurrent protocol traffic must keep request IDs/framing intact
                 # while a normal tool error remains local to its own response.
                 results = await asyncio.gather(
@@ -118,6 +130,8 @@ async def main() -> None:
                 assert results[-1].is_error
                 assert (await session.list_tools()).tools
 
+        if os.environ.get("SMOKE_EXPECT_ADAPTER_ROOT"):
+            sys.path.insert(0, str(Path(os.environ["SMOKE_EXPECT_ADAPTER_ROOT"]) / "src"))
         from godot_mcp.config import GodotSettings
         from godot_mcp.project_service import ProjectService
         service = ProjectService(GodotSettings(project_root=project))

@@ -30,6 +30,16 @@ internal static class Program
             HelperLifecycleTests.Run(package).GetAwaiter().GetResult();
             return 0;
         }
+        if (args is ["--adapter-upgrade", var previousRelease, var candidateRelease, var upgradePython])
+        {
+            GodotAdapterGuardTests.RunUpgrade(previousRelease, candidateRelease, upgradePython);
+            return 0;
+        }
+        if (args is ["--adapter-guard", var python])
+        {
+            GodotAdapterGuardTests.Run(python);
+            return 0;
+        }
         if (args is ["--upgrade-fixture", var previous, var candidate])
         {
             ReleaseUpgradeTests.Run(previous, candidate).GetAwaiter().GetResult();

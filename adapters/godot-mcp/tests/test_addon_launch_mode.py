@@ -44,9 +44,17 @@ func _process(_delta):
 """
 
 
+if os.environ.get("REQUIRE_GODOT") and not GODOT:
+    raise RuntimeError("REQUIRE_GODOT is set but GODOT_EXECUTABLE is missing; engine tests must not be skipped")
+
+
 def hold(port):
     sock = socket.socket()
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if os.name == "nt":
+        # SO_REUSEADDR on Windows would let Godot bind the same port; hold it exclusively.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         sock.bind(("127.0.0.1", port))
     except OSError:

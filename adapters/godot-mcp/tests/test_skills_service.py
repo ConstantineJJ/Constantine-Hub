@@ -231,6 +231,10 @@ class SkillsTest(unittest.TestCase):
                 self.service.read_skill(bad)
 
 
+if os.environ.get("REQUIRE_TOOLS_C") and not os.environ.get("TEST_TOOLS_C_ROOT"):
+    raise RuntimeError("REQUIRE_TOOLS_C is set but TEST_TOOLS_C_ROOT is missing; integration tests must not be skipped")
+
+
 @unittest.skipUnless(os.environ.get("TEST_TOOLS_C_ROOT"), "Set TEST_TOOLS_C_ROOT to a trusted Tools_C checkout")
 class CanonicalRoutingTest(unittest.TestCase):
     """Runs the real Tools_C router. Required owners must be present; nothing is stubbed."""

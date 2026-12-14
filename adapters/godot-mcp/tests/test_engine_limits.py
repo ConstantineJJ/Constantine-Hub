@@ -7,6 +7,10 @@ import tempfile
 import unittest
 
 
+if os.environ.get("REQUIRE_GODOT") and not os.environ.get("GODOT_EXECUTABLE"):
+    raise RuntimeError("REQUIRE_GODOT is set but GODOT_EXECUTABLE is missing; engine tests must not be skipped")
+
+
 class EngineLimitsTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("GODOT_EXECUTABLE"), "set GODOT_EXECUTABLE for engine regression")
     def test_large_scene_pages_and_bounded_values_in_real_engine(self):

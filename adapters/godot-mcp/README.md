@@ -35,6 +35,29 @@ The checkout supplies executable code and must be controlled by the operator.
   `catalog_source: legacy`, `verified: false` and `router: legacy`. A manifest
   installation never falls back to legacy routing.
 
+## Installed-copy check
+
+`verify_install.py` checks the adapter copy a user actually received. Run it with
+the adapter's Python in isolated mode from the delivered directory:
+
+```powershell
+.\.venv\Scripts\python.exe -I -B verify_install.py --acceptance
+```
+
+It imports `godot_mcp` only from the adjacent `src` and reports the loaded
+`__file__` paths, so an editable install, the working directory or
+`PYTHONPATH` cannot substitute another copy. It requires the adapter
+capabilities (`manifest-catalog`, `central-context`, `headless-safe-addon`) and
+the bundled addon 0.2.0 or later, then checks the configured Tools_C catalog
+(`--tools-c-root`, else `tools_c_root` from the ConHub config, else
+`TOOLS_C_ROOT`). Exit codes: `0` OK, `1` adapter regression (stale or
+substituted copy), `3` Tools_C not configured, `4` configured Tools_C catalog
+or router incomplete. `--self-test` then runs the bundled unit tests against the
+same copy.
+
+The ConHub updater runs this check after applying an update. Exit `1` fails the
+update and restores the previous files; `3`/`4` are logged in `updater.log`.
+
 Requests sent directly to this bridge get a leading `Godot ` engine scope when
 the text names no engine; negations and exact owner IDs are passed unchanged.
 

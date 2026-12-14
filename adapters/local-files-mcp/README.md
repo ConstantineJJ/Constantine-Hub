@@ -1,6 +1,10 @@
-# Constantine Local Files MCP v0.1
+# Constantine Local Files MCP 0.2.0
 
-Local filesystem MCP server for Constantine Hub.
+The inspection pack adds 17 tools to the original 15 file operations.
+ConHub 0.7.0 bundles the adapter under `adapters/local-files-inspection`.
+Existing external installations keep their configured launcher.
+
+[Inspection guide and PASS 3 results](INSPECTION.md)
 
 The server exposes controlled filesystem access to explicitly configured roots. It supports reading, searching, creating, editing, copying, moving, and deleting files/directories, but intentionally does **not** expose arbitrary shell, PowerShell, CMD, or process execution.
 
@@ -32,7 +36,7 @@ Safety / scope:
 - per-root `read`, `write`, `delete` permissions;
 - canonical path validation;
 - `..` escape blocked;
-- existing symlink/junction/reparse targets are canonicalized and cannot escape the allowlist;
+- reparse points and multiply linked files are rejected; deny rules take precedence over root permissions;
 - recursive traversal does not follow reparse points;
 - destructive operations cannot target an allowed root itself;
 - write/read/search size limits;
@@ -48,20 +52,15 @@ cd .\adapters\local-files-mcp
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-The setup script creates `.venv`, installs the package and creates the local config if it does not already exist:
+Use a current x64 Windows installation with 64-bit Python (tested on 3.14). The setup script creates `.venv`, installs the package with the inspection dependencies and creates the local config if it does not already exist:
 
 ```text
 %APPDATA%\ConstantineHub\local-files-mcp.json
 ```
 
-Review that file before first start. The example currently grants full file permissions to:
-
-```text
-E:\MyCreations
-F:\My Lab
-```
-
-Remove or narrow any root you do not want exposed.
+Review the file before first start. The example grants read access to a
+single placeholder directory. Replace it with a dedicated test root that
+exists on your machine. Preserve existing settings when upgrading.
 
 ## 2. Local config
 
@@ -72,8 +71,8 @@ Example:
   "schema_version": 1,
   "allowed_roots": [
     {
-      "path": "E:\\MyCreations",
-      "permissions": ["read", "write", "delete"]
+      "path": "C:\\Fixtures\\LocalFiles",
+      "permissions": ["read"]
     }
   ],
   "limits": {
@@ -141,7 +140,7 @@ Then connect the tunnel as a private/developer MCP plugin in ChatGPT.
 
 ## 5. First QA sequence
 
-Use a dedicated test directory inside an allowed root, for example:
+Grant write and delete only on a disposable test directory for this sequence. For example, use
 
 ```text
 E:\MyCreations\ConstantineHub_MCP_Test
@@ -165,7 +164,7 @@ Required acceptance checks:
 
 Do not enable real working directories until the test folder passes end-to-end through ChatGPT.
 
-## MCP tools
+## Original file operations
 
 - `files_server_info`
 - `files_roots`
@@ -182,14 +181,3 @@ Do not enable real working directories until the test folder passes end-to-end t
 - `files_copy`
 - `files_move`
 - `files_delete`
-
-## Known v0.1 boundaries
-
-- UTF-8 text first; no binary read/write tool yet.
-- No shell/process execution.
-- No directory merge/overwrite.
-- Copy/move rejects trees containing reparse points.
-- No interactive approval layer inside the server yet; scope is controlled by local allowlist permissions.
-- File operations are intentionally bounded by configured size/result limits.
-
-The next owner is Constantine Hub itself: once this MCP bridge is proven, Hub will manage its setup, process ownership, tunnel lifecycle, health, logs, and allowed-root configuration through the GUI.

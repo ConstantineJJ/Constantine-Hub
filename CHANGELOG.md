@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (unreleased)
+
+### Added
+
+- Bundle Local Files MCP 0.2.0 with 17 inspection tools for files, archives, structured data and SQLite. The tool inventory now includes 24 read operations and eight writes.
+- Add a setup check that exercises all 32 tools through the Windows launcher on a disposable root.
+- Guard extraction publication, retries and receipt capacity. Reject active SQLite sidecars and release database handles on cancellation, timeout or worker exit.
+
+### Upgrade
+
+- Existing standalone servers keep their launchers and access rules. Follow the [migration and rollback guide](adapters/local-files-mcp/INSPECTION.md) to opt into the packaged adapter.
+- Built-in deny rules apply to both old and new operations. New example configurations grant read access to one placeholder folder. Hub-owned Local Files tunnels retain the 0.6.2 concurrency limit.
+
 ## 0.6.2 — 2026-12-13
 
 ### Fixed

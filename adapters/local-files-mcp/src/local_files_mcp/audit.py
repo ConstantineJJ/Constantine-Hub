@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from typing import Any
+from .security import check_components, internal_file
 
 
 class AuditLogger:
@@ -30,8 +31,9 @@ class AuditLogger:
             "details": details or {},
         }
 
+        check_components(self.path.parent)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps(record, ensure_ascii=False, sort_keys=True)
         with self._lock:
-            with self.path.open("a", encoding="utf-8", newline="\n") as handle:
-                handle.write(line + "\n")
+            with internal_file(self.path,"ab") as handle:
+                handle.write((line + "\n").encode("utf-8"))

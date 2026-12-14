@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from functools import cached_property
+from .policy import build_policy, parse_denials
 
 PERMISSIONS = frozenset({"read", "write", "delete"})
 
@@ -29,11 +32,43 @@ class Limits:
 
 
 @dataclass(frozen=True)
+class Inspection:
+    page_bytes: int = 65536
+    input_bytes: int = 2_000_000
+    digest_input_bytes: int | None = None
+    decoded_bytes: int = 16_777_216
+    record_bytes: int = 2_000_000
+    entry_count: int = 10000
+    directory_bytes: int = 8388608
+    ratio: int = 200
+    extract_bytes: int = 2_000_000
+    reserve_bytes: int = 268435456
+    ttl_s: int = 300
+    lifetime_s: int = 1800
+    sqlite_ttl_s: int = 5
+    active_ms_per_minute: int = 60000
+    timeout_ms: int = 5000
+    sql_ms: int = 2000
+    workers: int = 4
+    parallel: int = 2
+    process_mib: int = 192
+    total_mib: int = 384
+
+
+@dataclass(frozen=True)
 class Settings:
     config_path: Path
     allowed_roots: tuple[RootRule, ...]
     limits: Limits
     audit_log: Path
+    inspection: Inspection = Inspection()
+    deny_paths: tuple[Path,...] = ()
+    deny_components: tuple[str,...] = ()
+    config_digest: str | None = None
+
+    @cached_property
+    def policy(self):
+        return build_policy(self.config_path,self.audit_log,self.deny_paths,self.deny_components)
 
 
 def default_config_path() -> Path:
@@ -46,7 +81,7 @@ def default_config_path() -> Path:
     return base / "ConstantineHub" / "local-files-mcp.json"
 
 
-def _positive_int(value: Any, name: str, default: int) -> int:
+def _positive_int(value: Any, name: str, default: int | None) -> int | None:
     if value is None:
         return default
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
@@ -97,12 +132,20 @@ def load_settings(config_path: Path | None = None) -> Settings:
         )
 
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        from .security import internal_file
+        path=path.absolute()
+        with internal_file(path,"rb") as config_file:
+            raw_config=config_file.read(1048577)
+        if len(raw_config)>1048576:
+            raise ConfigError("configuration exceeds 1 MiB")
+        data = json.loads(raw_config.decode("utf-8-sig"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ConfigError(f"cannot read config {path}: {exc}") from exc
 
     if not isinstance(data, dict):
         raise ConfigError("config root must be a JSON object")
+    if data.get("status") == "proposed_only":
+        raise ConfigError("a policy proposal is not a server configuration")
     if data.get("schema_version") != 1:
         raise ConfigError("schema_version must be 1")
 
@@ -152,9 +195,30 @@ def load_settings(config_path: Path | None = None) -> Settings:
     else:
         raise ConfigError("audit_log must be a non-empty string when supplied")
 
+    if ".." in audit_log.parts or audit_log == path:
+        raise ConfigError("invalid audit_log")
+    raw = data.get("inspection", {})
+    if not isinstance(raw, dict):
+        raise ConfigError("inspection must be an object")
+    values = vars(Inspection())
+    if raw.keys() - values.keys():
+        raise ConfigError("unknown inspection setting")
+    inspection = Inspection(**{
+        k: _positive_int(raw.get(k), "inspection." + k, v) for k, v in values.items()
+    })
+    if not 4096 <= inspection.page_bytes <= 1_048_576 or inspection.workers > 16:
+        raise ConfigError("invalid inspection page or worker limit")
+    try:
+        deny_paths,deny_components=parse_denials(data)
+    except (ValueError,RuntimeError) as exc:
+        raise ConfigError("invalid deny_paths or deny_components") from exc
     return Settings(
+        deny_paths=deny_paths,
+        deny_components=deny_components,
+        config_digest=hashlib.sha256(raw_config).hexdigest(),
         config_path=path.resolve(strict=True),
         allowed_roots=roots,
         limits=limits,
         audit_log=audit_log,
+        inspection=inspection,
     )

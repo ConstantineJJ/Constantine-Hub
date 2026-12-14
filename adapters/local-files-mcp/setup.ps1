@@ -1,42 +1,41 @@
 param(
-    [string]$ConfigPath = "$env:APPDATA\ConstantineHub\local-files-mcp.json"
+    [string]$ConfigPath = $env:CONSTANTINE_FILES_CONFIG,
+    [string]$PythonExe,
+    [switch]$PrepareOnly
 )
+$ErrorActionPreference = 'Stop'
+$Venv = Join-Path $PSScriptRoot '.venv'
+$Python = Join-Path $Venv 'Scripts\python.exe'
 
-$ErrorActionPreference = "Stop"
-$Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Venv = Join-Path $Here ".venv"
-$Python = Join-Path $Venv "Scripts\python.exe"
-$ExampleConfig = Join-Path $Here "config.example.json"
-
-Write-Host "Constantine Local Files MCP v0.1 setup"
-Write-Host "Source: $Here"
-
-if (-not (Get-Command py -ErrorAction SilentlyContinue)) {
-    throw "Python launcher 'py' was not found. Install Python 3.10+ first."
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+    if ($PythonExe) {
+        & $PythonExe -I -m venv $Venv
+    } elseif (Get-Command py.exe -ErrorAction SilentlyContinue) {
+        & py.exe -3 -I -m venv $Venv
+    } else {
+        & python.exe -I -m venv $Venv
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create the virtual environment.' }
 }
 
-if (-not (Test-Path $Python)) {
-    Write-Host "Creating virtual environment..."
-    & py -3 -m venv $Venv
+& $Python -I -c "import struct,sys; sys.exit(0 if sys.version_info >= (3,10) and struct.calcsize('P') == 8 else 1)"
+if ($LASTEXITCODE -ne 0) { throw 'Install 64-bit Python 3.10 or later.' }
+& $Python -I -m pip install -e "$PSScriptRoot[inspection]"
+if ($LASTEXITCODE -ne 0) { throw 'Could not install the inspection dependencies.' }
+
+& $Python -B -I (Join-Path $PSScriptRoot 'verify_install.py')
+if ($LASTEXITCODE -ne 0) { throw 'Local Files verification failed. Keep the previous launcher.' }
+if ($PrepareOnly) { return }
+
+if (-not $ConfigPath) {
+    $ConfigPath = Join-Path $env:APPDATA 'ConstantineHub\local-files-mcp.json'
 }
-
-Write-Host "Installing Local Files MCP..."
-& $Python -m pip install --upgrade pip
-& $Python -m pip install -e $Here
-
-$ConfigDir = Split-Path -Parent $ConfigPath
-New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
-
-if (-not (Test-Path $ConfigPath)) {
-    Copy-Item $ExampleConfig $ConfigPath
-    Write-Host "Created config from template: $ConfigPath"
-    Write-Warning "Review allowed_roots before starting the MCP server."
-} else {
-    Write-Host "Config already exists; preserved: $ConfigPath"
+$ConfigPath = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($ConfigPath))
+if (-not (Test-Path -LiteralPath $ConfigPath)) {
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($ConfigPath)) | Out-Null
+    [IO.File]::Copy((Join-Path $PSScriptRoot 'config.example.json'), $ConfigPath, $false)
+    Write-Warning 'Choose an existing, dedicated test folder before starting the server.'
 }
-
-Write-Host ""
-Write-Host "Setup complete."
-Write-Host "1. Edit: $ConfigPath"
-Write-Host "2. Test server command: $Here\run_local_files_mcp.cmd"
-Write-Host "3. Create an OpenAI tunnel and initialize a tunnel-client stdio profile using that command."
+Write-Host "Config: $ConfigPath"
+Write-Host "Launcher: $PSScriptRoot\run_local_files_mcp.cmd"
+Write-Host 'No tunnel profile was modified. See INSPECTION.md for migration and rollback.'

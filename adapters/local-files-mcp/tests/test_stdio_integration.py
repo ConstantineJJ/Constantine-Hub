@@ -37,11 +37,36 @@ def test_stdio_initialize_and_list_tools(tmp_path: Path) -> None:
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.list_tools()
-                names = {tool.name for tool in result.tools}
-                assert "files_server_info" in names
-                assert "files_roots" in names
-                assert "files_write_text" in names
-                assert "files_delete" in names
-                assert len(names) >= 14
+                read_only = {
+                    "files_server_info", "files_roots", "files_exists", "files_stat",
+                    "files_list", "files_read_text", "files_search_names", "files_search_text",
+                }
+                additive = {"files_create_directory", "files_append_text"}
+                destructive = {
+                    "files_write_text", "files_edit_text", "files_copy", "files_move", "files_delete",
+                }
+                read_only.update({
+                    "file_inspect","file_read","file_compare","file_hash",
+                    "archive_inspect",
+                    "archive_read_text",
+                    "archive_search",
+                    "archive_test",
+                    "sqlite_inspect",
+                    "sqlite_read_rows",
+                    "sqlite_query",
+                    "sqlite_search_text",
+                    "sqlite_integrity_check",
+                    "data_inspect",
+                    "data_read",
+                    "data_search",
+                })
+                additive.add("archive_extract")
+                assert {tool.name for tool in result.tools} == read_only | additive | destructive
+                for tool in result.tools:
+                    assert tool.annotations is not None, tool.name
+                    hints = tool.annotations.model_dump(by_alias=True)
+                    assert hints["readOnlyHint"] is (tool.name in read_only), tool.name
+                    assert hints["destructiveHint"] is (tool.name in destructive), tool.name
+                    assert hints["openWorldHint"] is False, tool.name
 
     asyncio.run(run())

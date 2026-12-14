@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import fnmatch
+import stat
+from contextlib import contextmanager
 import os
 import shutil
 import tempfile
@@ -8,9 +10,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import __version__
 from .audit import AuditLogger
 from .config import Settings
-from .security import AccessDenied, AccessGuard, is_reparse_point
+from .security import AccessDenied, AccessGuard, is_reparse_point, pinned
+from .inspection import Failure, open_checked
+
+
+# Constant for every request. It must not signal whether anything was hidden.
+_SCOPE = "authorized_visible_only"
 
 
 class LocalFilesService:
@@ -59,26 +67,115 @@ class LocalFilesService:
         while stack:
             directory, depth = stack.pop()
             try:
-                entries = sorted(directory.iterdir(), key=lambda item: item.name.casefold())
+                if not self.guard.visible(directory):
+                    continue
+                with pinned(directory):
+                    entries = sorted(directory.iterdir(), key=lambda item: item.name.casefold())
             except OSError:
                 continue
             child_dirs: list[Path] = []
             for entry in entries:
+                if not self.guard.visible(entry):
+                    continue
                 yield entry, depth + 1
                 if depth < max_depth and entry.is_dir() and not is_reparse_point(entry):
                     child_dirs.append(entry)
             for child in reversed(child_dirs):
                 stack.append((child, depth + 1))
 
-    def _assert_no_reparse_tree(self, root: Path) -> None:
-        if is_reparse_point(root):
-            raise AccessDenied(f"copy/move of reparse point is blocked: {root}")
-        if root.is_dir():
-            for entry, _ in self._walk_safe(root, max_depth=1000):
-                if is_reparse_point(entry):
-                    raise AccessDenied(
-                        f"directory tree contains a symlink/junction/reparse point: {entry}"
-                    )
+    def _preflight(self,root,permission,destination=None):
+        """Mutations need a complete, unfiltered traversal before the first change."""
+        check = self.guard.authorize_existing
+        pending=[root]
+        manifest=[]
+        if destination and (root in destination.parents or destination == root):
+            raise AccessDenied()
+        if permission=="delete":
+            self.guard.assert_not_root(root)
+            if any(rule.is_relative_to(root) for rule in self.settings.policy.paths):
+                raise AccessDenied()
+        while pending:
+            current=pending.pop()
+            check(str(current),permission)
+            if destination is not None:
+                check(str(current),"read")
+                mapped=destination/current.relative_to(root)
+                self.guard.authorize_target(str(mapped),"write")
+            else:
+                mapped=None
+            info=current.lstat()
+            directory=stat.S_ISDIR(info.st_mode)
+            manifest.append((current,mapped,directory,info))
+            if directory:
+                with pinned(current):
+                    for child in current.iterdir():
+                        if len(pending)+len(manifest)>=self.settings.limits.max_tree_entries:
+                            raise AccessDenied()
+                        pending.append(child)
+        return manifest
+
+    def _make_directories(self,target):
+        missing=[]
+        while not target.exists():
+            missing.append(target)
+            target=target.parent
+        for child in reversed(missing):
+            with pinned(child.parent):
+                self.guard.authorize_target(str(child),"write")
+                child.mkdir()
+                self.guard.authorize_existing(str(child),"write")
+
+    def _read_utf8(self,path,limit):
+        try:
+            with open_checked(path) as handle:
+                data=handle.read(limit+1)
+        except Failure as exc:
+            raise AccessDenied() from exc
+        if len(data)>limit:
+            raise ValueError("read limit exceeded")
+        return data.decode("utf-8").replace("\r\n","\n").replace("\r","\n")
+
+    @contextmanager
+    def _new_file(self,path,overwrite):
+        """Publish staged bytes in the verified parent without following a replaced leaf."""
+        with pinned(path.parent):
+            self.guard.authorize_target(str(path),"write")
+            fd,name=tempfile.mkstemp(prefix=".inspection-write-",dir=path.parent)
+            temp=Path(name)
+            try:
+                with os.fdopen(fd,"wb") as stream:
+                    yield stream
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                    info=os.fstat(stream.fileno())
+                self.guard.authorize_target(str(path),"write")
+                if not os.path.samestat(info,temp.lstat()) or temp.lstat().st_nlink!=1:
+                    raise AccessDenied()
+                if overwrite:
+                    os.replace(temp,path)
+                elif os.name=="nt":
+                    temp.rename(path)
+                else:
+                    os.link(temp,path)
+                    temp.unlink()
+            finally:
+                temp.unlink(missing_ok=True)
+
+    def _copy_file(self,src,dst,overwrite=False):
+        self.guard.policy.check(src)
+        info=src.stat()
+        try:
+            with open_checked(src) as inp,self._new_file(dst,overwrite) as out:
+                shutil.copyfileobj(inp,out,length=65536)
+                if os.name=="nt":
+                    import msvcrt
+                    import win32file
+                    with_timestamp=win32file.GetFileTime(msvcrt.get_osfhandle(inp.fileno()))
+                    win32file.SetFileTime(msvcrt.get_osfhandle(out.fileno()),None,*with_timestamp[1:])
+                elif os.utime in os.supports_fd:
+                    os.utime(out.fileno(),ns=(info.st_atime_ns,info.st_mtime_ns))
+        except Failure as exc:
+            raise AccessDenied() from exc
 
     def _ensure_parent_for_target(self, target: Path, create_parents: bool) -> None:
         parent = target.parent
@@ -87,31 +184,19 @@ class LocalFilesService:
                 raise FileNotFoundError(f"parent directory does not exist: {parent}")
             # The unresolved target was already allowlist-checked. Create parents,
             # then strictly re-check the final parent so a junction cannot redirect it.
-            parent.mkdir(parents=True, exist_ok=True)
+            self._make_directories(parent)
         authorized_parent = self.guard.ensure_parent(target, "write")
         if not authorized_parent.path.is_dir():
             raise NotADirectoryError(str(authorized_parent.path))
 
-    def _atomic_write(self, path: Path, text: str) -> None:
+    def _atomic_write(self, path: Path, text: str,overwrite=True) -> None:
         data = text.encode("utf-8")
         if len(data) > self.settings.limits.max_write_bytes:
             raise ValueError(
                 f"write exceeds max_write_bytes={self.settings.limits.max_write_bytes}"
             )
-        fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-        temp_path = Path(temp_name)
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(data)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temp_path, path)
-        finally:
-            try:
-                if temp_path.exists():
-                    temp_path.unlink()
-            except OSError:
-                pass
+        with self._new_file(path,overwrite) as stream:
+            stream.write(data)
 
     @staticmethod
     def _backup_name(path: Path) -> Path:
@@ -123,18 +208,19 @@ class LocalFilesService:
             self.audit.write(
                 operation,
                 status="error",
-                paths=paths,
-                details={"error": type(exc).__name__, "message": str(exc)[:1000]},
+                paths=[],
+                details={"error": type(exc).__name__},
             )
         except OSError:
             pass
 
     def server_info(self) -> dict[str, Any]:
+        self.guard.current()
         return {
             "name": "Constantine Local Files MCP",
-            "version": "0.1.0",
-            "config_path": str(self.settings.config_path),
-            "audit_log": str(self.settings.audit_log),
+            "version": __version__,
+            "config_path": "[protected]",
+            "audit_log": "[protected]",
             "capabilities": [
                 "read",
                 "search",
@@ -145,15 +231,23 @@ class LocalFilesService:
                 "copy",
                 "move",
                 "delete",
+                "file_inspection",
+                "archive_inspection",
+                "archive_extract",
+                "sqlite_readonly",
+                "structured_data",
             ],
+            "scope": _SCOPE,
             "shell_execution": False,
         }
 
     def roots(self) -> dict[str, Any]:
+        self.guard.current()
         return {
+            "scope": _SCOPE,
             "roots": [
                 {"path": str(rule.path), "permissions": sorted(rule.permissions)}
-                for rule in self.settings.allowed_roots
+                for rule in self.settings.allowed_roots if not self.guard.policy.blocked(rule.path)
             ]
         }
 
@@ -192,7 +286,7 @@ class LocalFilesService:
 
         truncated = False
         for entry, depth in iterator:
-            if not fnmatch.fnmatch(entry.name, pattern):
+            if not self.guard.visible(entry) or not fnmatch.fnmatch(entry.name, pattern):
                 continue
             item = self._entry_dict(entry)
             item["depth"] = depth
@@ -201,10 +295,12 @@ class LocalFilesService:
                 truncated = True
                 break
 
+        self.guard.current()
         return {
             "path": str(directory),
             "recursive": recursive,
             "pattern": pattern,
+            "scope": _SCOPE,
             "entries": entries,
             "truncated": truncated,
             "limit": limit,
@@ -231,9 +327,9 @@ class LocalFilesService:
             raise ValueError("end_line must be >= start_line")
 
         try:
-            text = target.read_text(encoding="utf-8")
+            text = self._read_utf8(target,self.settings.limits.max_read_bytes)
         except UnicodeDecodeError as exc:
-            raise ValueError("v0.1 reads UTF-8 text files only") from exc
+            raise ValueError("files_read_text reads UTF-8 text files only") from exc
 
         lines = text.splitlines(keepends=True)
         start_index = start_line - 1
@@ -265,7 +361,11 @@ class LocalFilesService:
                 results.append(self._entry_dict(entry))
                 if len(results) >= limit:
                     break
-        return {"root": str(directory), "query": query, "results": results, "limit": limit}
+        self.guard.current()
+        return {
+            "root": str(directory), "query": query, "results": results, "limit": limit,
+            "scope": _SCOPE, "limit_reached": len(results) >= limit,
+        }
 
     def search_text(
         self,
@@ -302,8 +402,8 @@ class LocalFilesService:
                 skipped_large += 1
                 continue
             try:
-                text = entry.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
+                text = self._read_utf8(entry,self.settings.limits.max_search_file_bytes)
+            except (ValueError, OSError):
                 skipped_binary += 1
                 continue
             for line_number, line in enumerate(text.splitlines(), start=1):
@@ -319,9 +419,12 @@ class LocalFilesService:
                     if len(results) >= limit:
                         break
 
+        self.guard.current()
         return {
             "root": str(directory),
             "query": query,
+            "scope": _SCOPE,
+            "limit_reached": len(results) >= limit,
             "file_glob": file_glob,
             "results": results,
             "limit": limit,
@@ -340,10 +443,11 @@ class LocalFilesService:
                     return {"path": str(target), "created": False}
                 raise FileExistsError(str(target))
             if parents:
-                target.mkdir(parents=True, exist_ok=False)
+                self._make_directories(target)
             else:
                 self.guard.ensure_parent(target, "write")
-                target.mkdir()
+                with pinned(target.parent):
+                    target.mkdir()
             canonical = target.resolve(strict=True)
             self.guard.authorize_existing(str(canonical), "write")
             self.audit.write(operation, status="ok", paths=[str(canonical)])
@@ -375,8 +479,8 @@ class LocalFilesService:
                 target = self.guard.authorize_existing(str(target), "write").path
             if backup and existed:
                 backup_path = self._backup_name(target)
-                shutil.copy2(target, backup_path)
-            self._atomic_write(target, content)
+                self._copy_file(target,backup_path)
+            self._atomic_write(target, content,overwrite)
             target = self.guard.authorize_existing(str(target), "write").path
             details = {
                 "bytes": self._size_utf8(content),
@@ -410,9 +514,9 @@ class LocalFilesService:
             if target.stat().st_size > self.settings.limits.max_read_bytes:
                 raise ValueError("file exceeds max_read_bytes for text editing")
             try:
-                current = target.read_text(encoding="utf-8")
+                current = self._read_utf8(target,self.settings.limits.max_read_bytes)
             except UnicodeDecodeError as exc:
-                raise ValueError("v0.1 edits UTF-8 text files only") from exc
+                raise ValueError("files_edit_text edits UTF-8 text files only") from exc
             count = current.count(old_text)
             if count != expected_replacements:
                 raise ValueError(
@@ -422,7 +526,7 @@ class LocalFilesService:
             backup_path: Path | None = None
             if backup:
                 backup_path = self._backup_name(target)
-                shutil.copy2(target, backup_path)
+                self._copy_file(target,backup_path)
             self._atomic_write(target, updated)
             details = {
                 "replacements": expected_replacements,
@@ -445,10 +549,19 @@ class LocalFilesService:
             append_size = self._size_utf8(content)
             if existing_size + append_size > self.settings.limits.max_write_bytes:
                 raise ValueError("result would exceed max_write_bytes")
-            with target.open("a", encoding="utf-8", newline="") as handle:
-                handle.write(content)
-                handle.flush()
-                os.fsync(handle.fileno())
+            with pinned(target.parent):
+                self.guard.authorize_existing(str(target),"write")
+                info=target.lstat()
+                fd=os.open(target,os.O_APPEND|os.O_WRONLY|getattr(os,"O_BINARY",0))
+                with os.fdopen(fd,"ab") as handle:
+                    actual=os.fstat(fd)
+                    if actual.st_nlink!=1 or not os.path.samestat(actual,info):
+                        raise AccessDenied()
+                    if actual.st_size+append_size>self.settings.limits.max_write_bytes:
+                        raise ValueError("result would exceed max_write_bytes")
+                    handle.write(content.encode("utf8"))
+                    handle.flush()
+                    os.fsync(fd)
             self.audit.write(
                 operation,
                 status="ok",
@@ -464,20 +577,24 @@ class LocalFilesService:
         operation = "copy"
         try:
             src = self.guard.authorize_existing(source, "read").path
-            self._assert_no_reparse_tree(src)
             dst = self.guard.authorize_target(destination, "write").path
             if dst.exists():
                 if src.is_dir():
-                    raise FileExistsError("directory destination must not already exist in v0.1")
+                    raise FileExistsError("directory destination must not already exist")
                 if not overwrite:
                     raise FileExistsError(f"destination exists; set overwrite=true: {dst}")
             self._ensure_parent_for_target(dst, create_parents=False)
-            if src.is_dir():
-                shutil.copytree(src, dst)
-            elif src.is_file():
-                shutil.copy2(src, dst)
-            else:
-                raise ValueError(f"unsupported source type: {src}")
+            manifest=self._preflight(src,"read",dst)
+            for original,mapped,directory,info in manifest:
+                with pinned(original.parent,mapped.parent):
+                    self.guard.authorize_existing(str(original),"read")
+                    self.guard.authorize_target(str(mapped),"write")
+                    if not os.path.samestat(info,original.lstat()):
+                        raise AccessDenied()
+                    if directory:
+                        mapped.mkdir()
+                    else:
+                        self._copy_file(original,mapped,overwrite and original==src)
             canonical_dst = self.guard.authorize_existing(str(dst), "write").path
             self.audit.write(operation, status="ok", paths=[str(src), str(canonical_dst)])
             return {"source": str(src), "destination": str(canonical_dst)}
@@ -491,18 +608,22 @@ class LocalFilesService:
             src_read = self.guard.authorize_existing(source, "read").path
             src_delete = self.guard.authorize_existing(str(src_read), "delete").path
             self.guard.assert_not_root(src_delete)
-            self._assert_no_reparse_tree(src_delete)
             dst = self.guard.authorize_target(destination, "write").path
             if dst.exists():
                 if src_delete.is_dir() or dst.is_dir():
-                    raise FileExistsError("directory overwrite is not supported in v0.1")
+                    raise FileExistsError("directory overwrite is not supported")
                 if not overwrite:
                     raise FileExistsError(f"destination exists; set overwrite=true: {dst}")
             self._ensure_parent_for_target(dst, create_parents=False)
-            if overwrite and dst.exists():
-                os.replace(src_delete, dst)
-            else:
-                shutil.move(str(src_delete), str(dst))
+            with pinned(src_delete.parent,dst.parent):
+                manifest=self._preflight(src_delete,"delete",dst)
+                if src_delete.stat().st_dev!=dst.parent.stat().st_dev:
+                    self.copy(str(src_delete),str(dst),overwrite=overwrite)
+                    self._remove_manifest(manifest)
+                elif overwrite:
+                    os.replace(src_delete,dst)
+                else:
+                    os.rename(src_delete,dst)
             canonical_dst = self.guard.authorize_existing(str(dst), "write").path
             self.audit.write(operation, status="ok", paths=[str(src_delete), str(canonical_dst)])
             return {"source": str(src_delete), "destination": str(canonical_dst)}
@@ -510,23 +631,27 @@ class LocalFilesService:
             self._audit_error(operation, [source, destination], exc)
             raise
 
+    def _remove_manifest(self,manifest):
+        for path,_,directory,info in reversed(manifest):
+            with pinned(path.parent):
+                self.guard.authorize_existing(str(path),"delete")
+                if not os.path.samestat(info,path.lstat()):
+                    raise AccessDenied()
+                if directory:
+                    path.rmdir()
+                else:
+                    path.unlink()
+
     def delete(self, path: str, *, recursive: bool = False) -> dict[str, Any]:
         operation = "delete"
         try:
             target = self.guard.authorize_existing(path, "delete").path
             self.guard.assert_not_root(target)
-            if is_reparse_point(target):
-                raise AccessDenied(f"deleting reparse points is blocked in v0.1: {target}")
-            if target.is_dir():
-                if recursive:
-                    self._assert_no_reparse_tree(target)
-                    shutil.rmtree(target)
-                else:
+            if target.is_dir() and not recursive:
+                with pinned(target.parent):
                     target.rmdir()
-            elif target.is_file():
-                target.unlink()
             else:
-                raise ValueError(f"unsupported target type: {target}")
+                self._remove_manifest(self._preflight(target,"delete"))
             self.audit.write(
                 operation,
                 status="ok",

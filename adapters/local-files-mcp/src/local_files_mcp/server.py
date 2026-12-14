@@ -1,39 +1,47 @@
 from __future__ import annotations
 
 from mcp.server import MCPServer
+from mcp.types import ToolAnnotations
 
 from .config import load_settings
+from .inspection_tools import register as register_inspectors
 from .service import LocalFilesService
+
+# These hints describe the maximum effect of a call. AccessGuard still enforces permissions.
+_READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+_ADDITIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+# Copy, move and write can overwrite a destination even though overwrite defaults to False.
+_DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
 mcp = MCPServer("Constantine Local Files MCP")
 _service = LocalFilesService(load_settings())
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_server_info() -> dict:
     """Return Local Files MCP version, config path, audit path, and capabilities."""
     return _service.server_info()
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_roots() -> dict:
     """List configured filesystem roots and their read/write/delete permissions."""
     return _service.roots()
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_exists(path: str) -> dict:
     """Check whether an allowlisted absolute path exists."""
     return _service.exists(path)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_stat(path: str) -> dict:
     """Return metadata for an existing allowlisted file or directory."""
     return _service.stat(path)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_list(
     path: str,
     recursive: bool = False,
@@ -46,7 +54,7 @@ def files_list(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_read_text(
     path: str,
     start_line: int = 1,
@@ -56,7 +64,7 @@ def files_read_text(
     return _service.read_text(path, start_line=start_line, end_line=end_line)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_search_names(
     root: str,
     query: str,
@@ -66,7 +74,7 @@ def files_search_names(
     return _service.search_names(root, query, max_results=max_results)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_READ_ONLY)
 def files_search_text(
     root: str,
     query: str,
@@ -84,7 +92,7 @@ def files_search_text(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_ADDITIVE)
 def files_create_directory(
     path: str,
     parents: bool = True,
@@ -94,7 +102,7 @@ def files_create_directory(
     return _service.create_directory(path, parents=parents, exist_ok=exist_ok)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE)
 def files_write_text(
     path: str,
     content: str,
@@ -112,7 +120,7 @@ def files_write_text(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE)
 def files_edit_text(
     path: str,
     old_text: str,
@@ -130,28 +138,31 @@ def files_edit_text(
     )
 
 
-@mcp.tool()
+@mcp.tool(annotations=_ADDITIVE)
 def files_append_text(path: str, content: str) -> dict:
     """Append UTF-8 text to an existing writable file."""
     return _service.append_text(path, content)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE)
 def files_copy(source: str, destination: str, overwrite: bool = False) -> dict:
     """Copy a file or a reparse-free directory tree between allowlisted paths."""
     return _service.copy(source, destination, overwrite=overwrite)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE)
 def files_move(source: str, destination: str, overwrite: bool = False) -> dict:
     """Move or rename an allowlisted path; source must also permit delete."""
     return _service.move(source, destination, overwrite=overwrite)
 
 
-@mcp.tool()
+@mcp.tool(annotations=_DESTRUCTIVE)
 def files_delete(path: str, recursive: bool = False) -> dict:
     """Delete an allowlisted file or directory. Recursive directory deletion is explicit."""
     return _service.delete(path, recursive=recursive)
+
+
+register_inspectors(mcp, _service, _READ_ONLY, _ADDITIVE)
 
 
 def main() -> None:

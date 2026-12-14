@@ -7,9 +7,9 @@
     <Nullable>enable</Nullable>
     <RootNamespace>ConstantineHub</RootNamespace>
     <AssemblyName>ConstantineHub</AssemblyName>
-    <Version>0.6.2</Version>
-    <AssemblyVersion>0.6.2.0</AssemblyVersion>
-    <FileVersion>0.6.2.0</FileVersion>
+    <Version>0.7.0</Version>
+    <AssemblyVersion>0.7.0.0</AssemblyVersion>
+    <FileVersion>0.7.0.0</FileVersion>
     <Product>ConHub.</Product>
     <Description>ConHub. local MCP control plane</Description>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
@@ -95,6 +95,20 @@
     <Content Include="..\..\adapters\godot-mcp\**\*"
              Exclude="..\..\adapters\godot-mcp\.venv\**\*;..\..\adapters\godot-mcp\**\__pycache__\**\*;..\..\adapters\godot-mcp\**\*.pyc"
              Link="adapters\godot-mcp\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+  <!-- Keep the opt-in package separate from existing standalone launchers. -->
+  <ItemGroup>
+    <Content Include="..\..\adapters\local-files-mcp\src\local_files_mcp\*.py"
+             Link="adapters\local-files-inspection\src\local_files_mcp\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <LocalFilesPackage Include="README.md;INSPECTION.md;config.example.json;pyproject.toml;setup.ps1;run_local_files_mcp.cmd;verify_install.py" />
+    <Content Include="@(LocalFilesPackage->'..\..\adapters\local-files-mcp\%(Identity)')"
+             Link="adapters\local-files-inspection\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

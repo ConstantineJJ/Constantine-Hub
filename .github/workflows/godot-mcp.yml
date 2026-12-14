@@ -10,9 +10,23 @@ on:
       - "adapters/godot-mcp/**"
       - ".github/workflows/godot-mcp.yml"
 
+env:
+  GODOT_VERSION: 4.8-stable
+
 jobs:
   smoke:
+    name: smoke (Tools_C ${{ matrix.tools_c.label }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Tools_C checkouts the adapter is verified against (full SHA, read-only).
+        # 4.5.0 "Godot Fix" is the target; 4.4.5 stays covered for installs not yet updated.
+        tools_c:
+          - { label: "4.5.0", sha: c286044c53ad43e88d940551166303335bb047da }
+          - { label: "4.4.5", sha: a87ddcb3e74178ae0cb75a2309a1502cb0469329 }
+    env:
+      TOOLS_C_SHA: ${{ matrix.tools_c.sha }}
     defaults:
       run:
         working-directory: adapters/godot-mcp
@@ -20,17 +34,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/checkout@v4
+        with:
+          repository: ConstantineJJ/Tools-C
+          ref: ${{ env.TOOLS_C_SHA }}
+          path: tools-c
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: adapters/godot-mcp/pyproject.toml
 
+      - name: Godot ${{ env.GODOT_VERSION }} for engine regressions
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "godot.zip"
+          Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v$($env:GODOT_VERSION)_win64.exe.zip" -OutFile $zip
+          Expand-Archive $zip (Join-Path $env:RUNNER_TEMP "godot")
+          $exe = Get-ChildItem (Join-Path $env:RUNNER_TEMP "godot") -Recurse -Filter "*_console.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Godot console executable not found" }
+          & $exe.FullName --version
+          "GODOT_EXECUTABLE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TEST_TOOLS_C_ROOT=$env:GITHUB_WORKSPACE\tools-c" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Install
         run: python -m pip install -e .
 
       - name: Compile Python
-        run: python -m compileall -q src tests
+        run: python -m compileall -q src tests verify_install.py
+
+      - name: Unit, Tools_C integration and Godot engine tests (no mandatory skips)
+        env:
+          REQUIRE_GODOT: "1"
+          REQUIRE_TOOLS_C: "1"
+        run: python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: MCP stdio smoke
         run: python tests/smoke_mcp.py
@@ -39,7 +77,57 @@ jobs:
         shell: pwsh
         run: |
           $addon = "project-addon/addons/constantine_mcp"
-          $required = @("plugin.cfg", "constantine_mcp_plugin.gd", "editor_bridge.gd", "runtime_bridge.gd", "variant_codec.gd")
+          $required = @("plugin.cfg", "constantine_mcp_plugin.gd", "editor_bridge.gd", "runtime_bridge.gd", "variant_codec.gd", "launch_mode.gd")
           foreach ($name in $required) {
             if (-not (Test-Path (Join-Path $addon $name))) { throw "Missing Godot addon file: $name" }
           }
+
+      - name: Delivered copy - installed-copy check, self-test and standard stdio launch
+        shell: pwsh
+        env:
+          REQUIRE_GODOT: "1"
+        run: |
+          $deliv = Join-Path $env:RUNNER_TEMP "delivered/adapters/godot-mcp"
+          python -c "import shutil,sys; shutil.copytree('.', sys.argv[1], ignore=shutil.ignore_patterns('.venv','__pycache__','*.pyc','*.bak-*','*.egg-info','.pytest_cache'))" $deliv
+          python -m venv (Join-Path $deliv ".venv")
+          $py = Join-Path $deliv ".venv/Scripts/python.exe"
+          & $py -m pip install --quiet "mcp>=2.2.0"
+          if ($LASTEXITCODE -ne 0) { throw "mcp install failed" }
+          # No editable install: only the copied src can satisfy the imports.
+          & $py -I -B (Join-Path $deliv "verify_install.py") --tools-c-root $env:TEST_TOOLS_C_ROOT --acceptance --self-test
+          if ($LASTEXITCODE -ne 0) { throw "delivered adapter failed verify_install ($LASTEXITCODE)" }
+          $env:SMOKE_SERVER_COMMAND = Join-Path $deliv "run_godot_mcp.cmd"
+          $env:SMOKE_EXPECT_ADAPTER_ROOT = $deliv
+          & $py (Join-Path $deliv "tests/smoke_mcp.py")
+          if ($LASTEXITCODE -ne 0) { throw "standard stdio launch of the delivered adapter failed" }
+
+      - name: Delivered copy - detect substitution and incomplete catalogs
+        shell: pwsh
+        run: |
+          function Expect($label, $expected, [scriptblock]$run) {
+            & $run | Out-Host
+            if ($LASTEXITCODE -ne $expected) { throw "$label returned $LASTEXITCODE, expected $expected" }
+            Write-Host "PASS: $label -> $expected"
+          }
+          $base = Join-Path $env:RUNNER_TEMP "delivered/adapters/godot-mcp"
+          $py = Join-Path $base ".venv/Scripts/python.exe"
+          git -C $env:GITHUB_WORKSPACE fetch --quiet --depth=1 origin 2711362d4e665546ea72abe2558ac3cbe45ffb15
+          $old = Join-Path $env:RUNNER_TEMP "old071/adapters/godot-mcp"
+          python -c "import shutil,sys; shutil.copytree(sys.argv[1], sys.argv[2], ignore=shutil.ignore_patterns('.venv'))" $base $old
+          foreach ($file in @("src/godot_mcp/__init__.py", "src/godot_mcp/skills_service.py", "project-addon/addons/constantine_mcp/plugin.cfg")) {
+            git -C $env:GITHUB_WORKSPACE show "2711362d4e665546ea72abe2558ac3cbe45ffb15:adapters/godot-mcp/$file" | Set-Content -Encoding utf8 (Join-Path $old $file)
+          }
+          Expect "0.7.1 adapter substituted into the delivered copy" 1 { & $py -I -B (Join-Path $old "verify_install.py") --tools-c-root $env:TEST_TOOLS_C_ROOT }
+          $trunc = Join-Path $env:RUNNER_TEMP "tools-c-truncated"
+          Copy-Item -Recurse $env:TEST_TOOLS_C_ROOT $trunc
+          python -c "import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding='utf-8-sig')); d['skills']=[s for s in d['skills'] if s['id']!='godot-runtime-evidence']; json.dump(d,open(p,'w',encoding='utf-8'))" (Join-Path $trunc "manifest.json")
+          Expect "Tools_C manifest without godot-runtime-evidence" 4 { & $py -I -B (Join-Path $base "verify_install.py") --tools-c-root $trunc }
+          $miss = Join-Path $env:RUNNER_TEMP "tools-c-missing-skill"
+          Copy-Item -Recurse $env:TEST_TOOLS_C_ROOT $miss
+          Remove-Item (Join-Path $miss "skills/godot-gameplay-implementation/SKILL.md")
+          Expect "Tools_C without godot-gameplay-implementation/SKILL.md" 4 { & $py -I -B (Join-Path $base "verify_install.py") --tools-c-root $miss }
+          $env:CONSTANTINE_GODOT_MCP_CONFIG = Join-Path $env:RUNNER_TEMP "absent.json"
+          Remove-Item Env:TOOLS_C_ROOT -ErrorAction SilentlyContinue
+          Expect "no Tools_C configured" 3 { & $py -I -B (Join-Path $base "verify_install.py") }
+          # Every replay above ends on an expected non-zero code; the runner would report the last one as the step result.
+          exit 0

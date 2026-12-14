@@ -6,6 +6,67 @@ package identifiers and MCP tool names remain compatible.
 The launcher explicitly loads its adjacent `src` directory, so a reused Python
 environment cannot silently select an older editable-install source checkout.
 
+## Tools_C skill routing
+
+Set `tools_c_root` to a trusted Tools_C installation outside the game project.
+The checkout supplies executable code and must be controlled by the operator.
+
+- **Catalog.** `godot_list_skills` reads `manifest.json` and lists every
+  `godot-*` owner plus `verification`, so future owners appear without an
+  adapter change. A manifest of Tools_C 4.4.5 or later must declare at least
+  `godot-project`, `godot-asset-integration`, `godot-gameplay-implementation`,
+  `godot-runtime-evidence` and `verification`; a truncated catalog, a missing
+  `SKILL.md`, a missing foundation or a missing router reports
+  `verified: false` with the reason in `problems`. A malformed manifest is an
+  error, never a silent fallback.
+- **Context.** `godot_get_skill_context(task, max_chars, known_documents,
+  requested_documents)` calls Tools_C `mcp_runtime.context()` in an isolated
+  interpreter (`-I -B -S`, JSON request on stdin) and returns its routing,
+  `documents`, `missing_documents`, `conditional_documents` and `receipts`.
+  `skills` lists the delivered owners, `content` joins the delivered SOURCE
+  blocks once in Tools_C order. Owners outside the Godot scope are listed in
+  `handoff_owners`; they are not executed here.
+- **Status.** `COMPLETE`, `INCOMPLETE` (continue `missing_documents` with
+  `known_documents=receipts`), or `NO_ROUTE` (`ok: false`; `godot-project` is
+  attached only as a labelled `fallback_reference`; Tools_C 4.5.0
+  `candidates`/`clarify` are passed through and are not loaded skills). A
+  failing router process is a tool error. Results stay under 1 MiB.
+- **Legacy.** An installation without `manifest.json` reports
+  `catalog_source: legacy`, `verified: false` and `router: legacy`. A manifest
+  installation never falls back to legacy routing.
+
+## Installed-copy check
+
+`verify_install.py` checks the adapter copy a user actually received. Run it with
+the adapter's Python in isolated mode from the delivered directory:
+
+```powershell
+.\.venv\Scripts\python.exe -I -B verify_install.py --acceptance
+```
+
+It imports `godot_mcp` only from the adjacent `src` and reports the loaded
+`__file__` paths, so an editable install, the working directory or
+`PYTHONPATH` cannot substitute another copy. It requires the adapter
+capabilities (`manifest-catalog`, `central-context`, `headless-safe-addon`) and
+the bundled addon 0.2.0 or later, then checks the configured Tools_C catalog
+(`--tools-c-root`, else `tools_c_root` from the ConHub config, else
+`TOOLS_C_ROOT`). Exit codes: `0` OK, `1` adapter regression (stale or
+substituted copy), `3` Tools_C not configured, `4` configured Tools_C catalog
+or router incomplete, `5` the check itself failed (never treated as a regression).
+Output is UTF-8 regardless of the console code page. `--self-test` then runs the bundled unit tests against the
+same copy.
+
+The ConHub updater runs this check after applying an update. Exit `1` fails the
+update and restores the previous files; `3`/`4` are logged in `updater.log`.
+
+Requests sent directly to this bridge get a leading `Godot ` engine scope when
+the text names no engine; negations and exact owner IDs are passed unchanged.
+
+To run the bilingual integration cases, set
+`TEST_TOOLS_C_ROOT` to a trusted checkout before running unittest. Restart only
+the Godot MCP server after updating the adapter and repeat the check on the live
+bridge.
+
 ## Bounded scene-tree queries
 
 `godot_get_scene_tree` retains `target`, `max_depth` and `include_internal`.

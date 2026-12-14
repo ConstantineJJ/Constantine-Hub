@@ -22,19 +22,27 @@ internal static class GodotPluginInstaller
         if (GodotSettingsStore.ProjectIssue(settings) is { } issue)
             return new(false, false, source, string.Empty, issue);
         var target = Path.Combine(settings.ProjectRoot, "addons", "constantine_mcp");
-        var installed = File.Exists(Path.Combine(target, "plugin.cfg")) &&
-                        File.Exists(Path.Combine(target, "constantine_mcp_plugin.gd")) &&
-                        File.Exists(Path.Combine(target, "editor_bridge.gd")) &&
-                        File.Exists(Path.Combine(target, "runtime_bridge.gd"));
+        var present = File.Exists(Path.Combine(target, "plugin.cfg")) &&
+                      File.Exists(Path.Combine(target, "constantine_mcp_plugin.gd")) &&
+                      File.Exists(Path.Combine(target, "editor_bridge.gd")) &&
+                      File.Exists(Path.Combine(target, "runtime_bridge.gd"));
+        // An older copy keeps working but lacks later fixes (0.2.0: no port use in
+        // headless imports). Report it as not installed so the update path runs.
+        var installedVersion = present ? AddonVersion(Path.Combine(target, "plugin.cfg")) : null;
+        var sourceVersion = AddonVersion(Path.Combine(source, "plugin.cfg"));
+        var outdated = present && sourceVersion is not null && installedVersion != sourceVersion;
+        var installed = present && !outdated && File.Exists(Path.Combine(target, "launch_mode.gd"));
         var projectFile = Path.Combine(settings.ProjectRoot, "project.godot");
         var enabled = File.Exists(projectFile) && IsEnabled(File.ReadAllText(projectFile, Encoding.UTF8));
         var message = !Directory.Exists(source)
             ? "Hub Godot project-addon source is missing."
-            : installed && enabled
-                ? "Plugin installed and enabled."
-                : installed
-                    ? "Plugin installed but not enabled."
-                    : "Plugin is not installed.";
+            : outdated
+                ? $"Plugin {installedVersion ?? "unknown"} is outdated; update to {sourceVersion}."
+                : installed && enabled
+                    ? "Plugin installed and enabled."
+                    : installed
+                        ? "Plugin installed but not enabled."
+                        : "Plugin is not installed.";
         return new(installed, enabled, source, target, message);
     }
 
@@ -50,6 +58,13 @@ internal static class GodotPluginInstaller
         CopyTree(source, target);
         EnablePlugin(Path.Combine(settings.ProjectRoot, "project.godot"));
         return Inspect(settings);
+    }
+
+    internal static string? AddonVersion(string pluginConfig)
+    {
+        if (!File.Exists(pluginConfig)) return null;
+        var match = Regex.Match(File.ReadAllText(pluginConfig, Encoding.UTF8), @"(?m)^[ \t]*version[ \t]*=[ \t]*""(?<v>[^""]+)""");
+        return match.Success ? match.Groups["v"].Value : null;
     }
 
     private static void CopyTree(string source, string target)

@@ -6,6 +6,7 @@ const HOST := "127.0.0.1"
 const Codec = preload("res://addons/constantine_mcp/variant_codec.gd")
 const Pager = preload("res://addons/constantine_mcp/scene_tree_pager.gd")
 const Transport = preload("res://addons/constantine_mcp/bridge_transport.gd")
+const LaunchMode = preload("res://addons/constantine_mcp/launch_mode.gd")
 
 var _server := TCPServer.new()
 var _clients: Array[Dictionary] = []
@@ -15,10 +16,18 @@ func configure(editor_interface: EditorInterface) -> void:
 	_editor = editor_interface
 
 func _ready() -> void:
+	if not LaunchMode.editor_bridge_allowed():
+		set_process(false)
+		return
 	var err := _server.listen(PORT, HOST)
 	if err != OK:
-		push_error("Constantine MCP editor bridge failed to listen on %s:%d (error %d)" % [HOST, PORT, err])
+		LaunchMode.warn_unavailable("editor", HOST, PORT, err)
+		set_process(false)
+		return
 	set_process(true)
+
+func is_active() -> bool:
+	return _server.is_listening()
 
 func _exit_tree() -> void:
 	for client in _clients:

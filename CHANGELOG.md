@@ -13,7 +13,7 @@
 
 ### Added
 
-- `verify_install.py` checks the delivered adapter copy and the configured Tools_C catalog. The updater runs it after applying an update and rolls back a stale adapter. CI verifies the published package, a real v0.7.1 upgrade and the 0.7.1 downgrade replay, with mandatory Godot 4.8 engine and Tools_C integration tests.
+- `verify_install.py` checks the delivered adapter copy and the configured Tools_C catalog. The updater runs it after applying an update and rolls back a stale adapter. Its output is UTF-8 on any console code page, and an internal failure of the check returns exit code 5 and never triggers a rollback. CI verifies the published package, a real v0.7.1 upgrade and the 0.7.1 downgrade replay, with mandatory Godot 4.8 engine and Tools_C integration tests against Tools_C 4.5.0 and 4.4.5.
 
 ## 0.7.1 — 2026-12-14
 

@@ -11,14 +11,22 @@ on:
       - ".github/workflows/godot-mcp.yml"
 
 env:
-  # Tools_C checkout the adapter is verified against (full SHA, read-only).
-  # 4.4.5 with README links; bump together with the Tools_C 4.5.0 candidate SHA.
-  TOOLS_C_SHA: a87ddcb3e74178ae0cb75a2309a1502cb0469329
   GODOT_VERSION: 4.8-stable
 
 jobs:
   smoke:
+    name: smoke (Tools_C ${{ matrix.tools_c.label }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Tools_C checkouts the adapter is verified against (full SHA, read-only).
+        # 4.5.0 "Godot Fix" is the target; 4.4.5 stays covered for installs not yet updated.
+        tools_c:
+          - { label: "4.5.0", sha: c286044c53ad43e88d940551166303335bb047da }
+          - { label: "4.4.5", sha: a87ddcb3e74178ae0cb75a2309a1502cb0469329 }
+    env:
+      TOOLS_C_SHA: ${{ matrix.tools_c.sha }}
     defaults:
       run:
         working-directory: adapters/godot-mcp

@@ -129,7 +129,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ConstantineJJ/Tools-C
-          ref: a87ddcb3e74178ae0cb75a2309a1502cb0469329
+          # Tools_C 4.5.0 "Godot Fix" (ConstantineJJ/Tools-C PR #5)
+          ref: c286044c53ad43e88d940551166303335bb047da
           path: artifacts/tools-c
 
       - name: Delivered Godot adapter - installed-copy check on the published package

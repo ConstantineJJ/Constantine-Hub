@@ -121,3 +121,5 @@ jobs:
           $env:CONSTANTINE_GODOT_MCP_CONFIG = Join-Path $env:RUNNER_TEMP "absent.json"
           Remove-Item Env:TOOLS_C_ROOT -ErrorAction SilentlyContinue
           Expect "no Tools_C configured" 3 { & $py -I -B (Join-Path $base "verify_install.py") }
+          # Every replay above ends on an expected non-zero code; the runner would report the last one as the step result.
+          exit 0

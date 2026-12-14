@@ -134,6 +134,11 @@ agent access. [Setup and verification](adapters/nvidia-app/README.md).
 
 ### Installing updates
 
+**0.7.1** fixes Local Files MCP version reporting during initialization.
+For an external installation, see the [optional migration and rollback guide](adapters/local-files-mcp/migration/README.md).
+The scripts ship in `adapters/local-files-inspection/migration`. If you already
+use the bundled launcher, restart Local Files after updating. Skip activation.
+
 **0.7.0** includes [Local Files MCP 0.2.0](adapters/local-files-mcp/INSPECTION.md)
 in `adapters/local-files-inspection`. Existing external launchers keep their
 own version. Verify the bundled adapter before selecting its launcher.

@@ -40,7 +40,9 @@ internal static class ReleaseUpgradeTests
         Check(File.ReadAllBytes(standalone).SequenceEqual(standaloneBefore), "standalone Local Files launcher preserved");
         var inspection = Path.Combine("adapters", "local-files-inspection");
         foreach (var entry in new[] { "pyproject.toml", "setup.ps1", "run_local_files_mcp.cmd", "verify_install.py",
-            "src/local_files_mcp/server.py", "src/local_files_mcp/inspection_worker.py", "src/local_files_mcp/receipts.py" })
+            "src/local_files_mcp/server.py", "src/local_files_mcp/inspection_worker.py", "src/local_files_mcp/receipts.py",
+            "migration/Activate-LocalFiles.cmd", "migration/Rollback-LocalFiles.cmd", "migration/prepare_local_files.py",
+            "migration/switch_local_files.py", "migration/README.md" })
         {
             var relative = Path.Combine(inspection, entry);
             Check(File.ReadAllBytes(Path.Combine(target, relative)).SequenceEqual(File.ReadAllBytes(Path.Combine(candidate, relative))),

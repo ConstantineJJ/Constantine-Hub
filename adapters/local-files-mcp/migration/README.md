@@ -1,6 +1,6 @@
 # Switch an existing Local Files bridge on Windows
 
-Use this one-time migration with a running ConHub 0.7.0 installation. Use
+Use this one-time migration with ConHub 0.7.0 or later running. Use
 the same Windows account and environment that normally starts ConHub.
 Keep the original standalone launcher and Python environment for recovery.
 The scripts operate only on the existing `constantine-files.yaml` profile
@@ -8,7 +8,7 @@ with one absolute `run_local_files_mcp.cmd` command and a loopback listener.
 Review the [access rules and migration notes](../INSPECTION.md#upgrade-and-rollback)
 before switching.
 
-1. Open `Activate-LocalFiles.cmd` from this checkout. Leave Local Files running
+1. Open `Activate-LocalFiles.cmd` from this directory. Leave Local Files running
    during setup. The script locates the active Hub, prepares the bundled
    Python environment and runs the same 32-tool disposable test as
    `setup.ps1 -PrepareOnly`. Use Python 3.10+ x64 and a network connection

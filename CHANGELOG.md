@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.1 — 2026-12-14
+
+- Report Local Files MCP 0.2.0 during initialization and verify agreement with the information tool during setup.
+- Ship the optional Windows activation and rollback scripts under `adapters/local-files-inspection/migration`. Existing profiles retain their commands and access rules.
+- Check all five migration files during upgrade and recovery tests.
+
+## 0.7.0 — 2026-12-14
 
 ### Added
 

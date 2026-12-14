@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           $addon = "project-addon/addons/constantine_mcp"
-          $required = @("plugin.cfg", "constantine_mcp_plugin.gd", "editor_bridge.gd", "runtime_bridge.gd", "variant_codec.gd")
+          $required = @("plugin.cfg", "constantine_mcp_plugin.gd", "editor_bridge.gd", "runtime_bridge.gd", "variant_codec.gd", "launch_mode.gd")
           foreach ($name in $required) {
             if (-not (Test-Path (Join-Path $addon $name))) { throw "Missing Godot addon file: $name" }
           }

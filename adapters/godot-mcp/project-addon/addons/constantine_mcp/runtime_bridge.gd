@@ -6,14 +6,20 @@ const Capture = preload("res://addons/constantine_mcp/image_capture.gd")
 const Codec = preload("res://addons/constantine_mcp/variant_codec.gd")
 const Pager = preload("res://addons/constantine_mcp/scene_tree_pager.gd")
 const Transport = preload("res://addons/constantine_mcp/bridge_transport.gd")
+const LaunchMode = preload("res://addons/constantine_mcp/launch_mode.gd")
 
 var _server := TCPServer.new()
 var _clients: Array[Dictionary] = []
 
 func _ready() -> void:
+	if not LaunchMode.runtime_bridge_allowed():
+		set_process(false)
+		return
 	var err := _server.listen(PORT, HOST)
 	if err != OK:
-		push_error("Constantine MCP runtime bridge failed to listen on %s:%d (error %d)" % [HOST, PORT, err])
+		LaunchMode.warn_unavailable("runtime", HOST, PORT, err)
+		set_process(false)
+		return
 	set_process(true)
 
 func _exit_tree() -> void:

@@ -46,6 +46,29 @@ internal static class GodotProjectTests
         Check(!wrong.Connected && wrong.Message.Contains("another project", StringComparison.OrdinalIgnoreCase), "open port belonging to another Godot project is not shown connected");
         TestSelection(before, first, fixture);
         TestLegacyPluginMigration(before, fixture);
+        TestOutdatedAddonIsUpdated(before, fixture);
+    }
+
+    // C3: a project that keeps the 0.1.0 addon still logs port errors during headless
+    // imports, so an older copy must surface as "outdated" and the update path must replace it.
+    private static void TestOutdatedAddonIsUpdated(GodotSettings settings, string fixture)
+    {
+        var project = Path.Combine(fixture, "outdated-addon");
+        Directory.CreateDirectory(project);
+        File.WriteAllText(Path.Combine(project, "project.godot"), "[application]\nconfig/name=\"Outdated addon\"\n");
+        var scoped = settings with { ProjectRoot = project };
+        var current = GodotPluginInstaller.InstallOrUpdate(scoped);
+        Check(current.Installed && current.Enabled, "fresh addon install is current and enabled");
+        var config = Path.Combine(project, "addons", "constantine_mcp", "plugin.cfg");
+        File.WriteAllText(config, File.ReadAllText(config).Replace(
+            "version=\"" + GodotPluginInstaller.AddonVersion(config) + "\"", "version=\"0.1.0\""));
+        File.Delete(Path.Combine(project, "addons", "constantine_mcp", "launch_mode.gd"));
+        var stale = GodotPluginInstaller.Inspect(scoped);
+        Check(!stale.Installed && stale.Message.Contains("outdated", StringComparison.OrdinalIgnoreCase),
+            "an older project addon is reported as outdated, not as installed");
+        var updated = GodotPluginInstaller.InstallOrUpdate(scoped);
+        Check(updated.Installed && File.Exists(Path.Combine(project, "addons", "constantine_mcp", "launch_mode.gd")),
+            "update replaces the outdated addon with the bundled version");
     }
 
     private static void TestLegacyPluginMigration(GodotSettings settings, string fixture)

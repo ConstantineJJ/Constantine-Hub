@@ -5,6 +5,7 @@ from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from local_files_mcp import __version__
 
 
 def test_stdio_initialize_and_list_tools(tmp_path: Path) -> None:
@@ -35,7 +36,11 @@ def test_stdio_initialize_and_list_tools(tmp_path: Path) -> None:
         )
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
-                await session.initialize()
+                init = await session.initialize()
+                assert init.server_info.version == __version__ != ""
+                info = await session.call_tool("files_server_info", {})
+                assert not info.is_error
+                assert json.loads(info.content[0].text)["version"] == init.server_info.version
                 result = await session.list_tools()
                 read_only = {
                     "files_server_info", "files_roots", "files_exists", "files_stat",

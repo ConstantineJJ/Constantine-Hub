@@ -134,6 +134,12 @@ agent access. [Setup and verification](adapters/nvidia-app/README.md).
 
 ### Installing updates
 
+**0.7.0** includes [Local Files MCP 0.2.0](adapters/local-files-mcp/INSPECTION.md)
+in `adapters/local-files-inspection`. Existing external launchers keep their
+own version. Verify the bundled adapter before selecting its launcher.
+After that initial switch, Hub updates replace the adapter source in place.
+The local virtual environment and configured access rules remain separate.
+
 **0.6.2** applies the shared-stdio connection fix to **Local Files MCP**. Hub-owned
 file tunnels now use `--mcp.max-concurrent-requests 1` on Start, Restart and recovery,
 preventing concurrent tunnel workers from misrouting responses and closing the

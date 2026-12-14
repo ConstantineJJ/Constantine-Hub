@@ -1,9 +1,8 @@
-# Constantine Local Files MCP · Inspection preview
+# Constantine Local Files MCP 0.2.0
 
-This development branch adds 17 inspection tools to the 15 file operations.
-The adapter still reports version 0.1.0 until release integration. ConHub
-v0.6.2 ships its tunnel concurrency fix separately. Updating the desktop app
-alone does not install this adapter.
+The inspection pack adds 17 tools to the original 15 file operations.
+ConHub 0.7.0 bundles the adapter under `adapters/local-files-inspection`.
+Existing external installations keep their configured launcher.
 
 [Inspection guide and PASS 3 results](INSPECTION.md)
 
@@ -59,14 +58,9 @@ Use a current x64 Windows installation with 64-bit Python (tested on 3.14). The 
 %APPDATA%\ConstantineHub\local-files-mcp.json
 ```
 
-Review that file before first start. The example currently grants full file permissions to:
-
-```text
-E:\MyCreations
-F:\My Lab
-```
-
-Remove or narrow any root you do not want exposed.
+Review the file before first start. The example grants read access to a
+single placeholder directory. Replace it with a dedicated test root that
+exists on your machine. Preserve existing settings when upgrading.
 
 ## 2. Local config
 
@@ -77,8 +71,8 @@ Example:
   "schema_version": 1,
   "allowed_roots": [
     {
-      "path": "E:\\MyCreations",
-      "permissions": ["read", "write", "delete"]
+      "path": "C:\\Fixtures\\LocalFiles",
+      "permissions": ["read"]
     }
   ],
   "limits": {
@@ -146,7 +140,7 @@ Then connect the tunnel as a private/developer MCP plugin in ChatGPT.
 
 ## 5. First QA sequence
 
-Use a dedicated test directory inside an allowed root, for example:
+Grant write and delete only on a disposable test directory for this sequence. For example, use
 
 ```text
 E:\MyCreations\ConstantineHub_MCP_Test

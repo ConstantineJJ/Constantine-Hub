@@ -86,6 +86,40 @@ For `recovery_required`, stop writes to that destination. Preserve the
 audit trail, receipt, staging tree and destination for manual reconciliation.
 Do not automatically delete, overwrite or republish ambiguous results.
 
+## Upgrade and rollback
+
+ConHub 0.7.0 includes this package under `adapters/local-files-inspection`.
+A separately installed server continues to use its original files. The
+updater does not redirect an existing tunnel, copy a virtual environment,
+or grant any new filesystem rights.
+
+1. Record the current launcher path and keep the previous installation and
+   profile available for rollback. Use a protected location for backups.
+2. Open PowerShell in the bundled directory and run
+   `./setup.ps1 -PrepareOnly`. This installs the dependencies in the local
+   `.venv` and exercises all 32 tools through the actual launcher in a
+   disposable directory. The test passes a temporary configuration to the
+   child process. It leaves the real profile and configuration untouched.
+   Use `-PythonExe` to choose a specific x64 interpreter. To repeat only the
+   check, run `.\.venv\Scripts\python.exe -B -I verify_install.py`.
+3. Review the deny rules. Use the existing configuration and keep the same
+   tunnel ID, app ID, profile name and listener. With Local Files stopped,
+   select the absolute path to the bundled `run_local_files_mcp.cmd` as the
+   existing profile's MCP command. Keep the concurrency limit at one. Start
+   Local Files and refresh tool discovery in the connected client.
+4. Check `files_server_info` for 0.2.0, confirm 32 tools, then run the
+   synthetic checks through the live connection. Verify paging, retry,
+   cancellation, input hashes, denied access, audited writes and cleanup.
+   Use only a disposable authorized root. Avoid copying real user data.
+5. On failure, stop Local Files and restore the former launcher path.
+   Restart and verify the previous tool inventory and roots. Preserve
+   extraction receipts and audit logs. The Hub updater's own file rollback
+   does not reverse a manual profile change.
+
+Subsequent updates in the same Hub directory deliver the bundled source.
+Repeat setup if dependency requirements change. The installed Python
+runtime must be available on the target machine.
+
 ## Reproducing PASS 3
 
 Use an isolated Windows checkout with a current system archive library.

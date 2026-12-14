@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import __version__
 from .audit import AuditLogger
 from .config import Settings
 from .security import AccessDenied, AccessGuard, is_reparse_point, pinned
@@ -217,7 +218,7 @@ class LocalFilesService:
         self.guard.current()
         return {
             "name": "Constantine Local Files MCP",
-            "version": "0.1.0",
+            "version": __version__,
             "config_path": "[protected]",
             "audit_log": "[protected]",
             "capabilities": [
@@ -230,6 +231,11 @@ class LocalFilesService:
                 "copy",
                 "move",
                 "delete",
+                "file_inspection",
+                "archive_inspection",
+                "archive_extract",
+                "sqlite_readonly",
+                "structured_data",
             ],
             "scope": _SCOPE,
             "shell_execution": False,
@@ -323,7 +329,7 @@ class LocalFilesService:
         try:
             text = self._read_utf8(target,self.settings.limits.max_read_bytes)
         except UnicodeDecodeError as exc:
-            raise ValueError("v0.1 reads UTF-8 text files only") from exc
+            raise ValueError("files_read_text reads UTF-8 text files only") from exc
 
         lines = text.splitlines(keepends=True)
         start_index = start_line - 1
@@ -510,7 +516,7 @@ class LocalFilesService:
             try:
                 current = self._read_utf8(target,self.settings.limits.max_read_bytes)
             except UnicodeDecodeError as exc:
-                raise ValueError("v0.1 edits UTF-8 text files only") from exc
+                raise ValueError("files_edit_text edits UTF-8 text files only") from exc
             count = current.count(old_text)
             if count != expected_replacements:
                 raise ValueError(
@@ -574,7 +580,7 @@ class LocalFilesService:
             dst = self.guard.authorize_target(destination, "write").path
             if dst.exists():
                 if src.is_dir():
-                    raise FileExistsError("directory destination must not already exist in v0.1")
+                    raise FileExistsError("directory destination must not already exist")
                 if not overwrite:
                     raise FileExistsError(f"destination exists; set overwrite=true: {dst}")
             self._ensure_parent_for_target(dst, create_parents=False)
@@ -605,7 +611,7 @@ class LocalFilesService:
             dst = self.guard.authorize_target(destination, "write").path
             if dst.exists():
                 if src_delete.is_dir() or dst.is_dir():
-                    raise FileExistsError("directory overwrite is not supported in v0.1")
+                    raise FileExistsError("directory overwrite is not supported")
                 if not overwrite:
                     raise FileExistsError(f"destination exists; set overwrite=true: {dst}")
             self._ensure_parent_for_target(dst, create_parents=False)

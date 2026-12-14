@@ -22,6 +22,10 @@ internal static class ReleaseUpgradeTests
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!); File.Copy(source, destination);
         }
         File.WriteAllText(Path.Combine(target, "user-settings.local.json"), "preserve me");
+        var standalone = Path.Combine(target, "adapters", "local-files-mcp", "run_local_files_mcp.cmd");
+        Directory.CreateDirectory(Path.GetDirectoryName(standalone)!);
+        if (!File.Exists(standalone)) File.WriteAllText(standalone, "preserve standalone launcher");
+        var standaloneBefore = File.ReadAllBytes(standalone);
         var original = Hashes(target);
         var replaced = new List<string>(); var created = new List<string>();
         using (var held = new FileStream(Path.Combine(target, "ConstantineHub.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -33,6 +37,18 @@ internal static class ReleaseUpgradeTests
         var expectedVersion = FileVersionInfo.GetVersionInfo(Path.Combine(candidate, "ConstantineHub.dll")).FileVersion;
         Check(FileVersionInfo.GetVersionInfo(Path.Combine(target, "ConstantineHub.dll")).FileVersion == expectedVersion, $"actual {previousVersion} payload upgraded to {expectedVersion}");
         Check(File.ReadAllText(Path.Combine(target, "user-settings.local.json")) == "preserve me", "upgrade preserves user installation files");
+        Check(File.ReadAllBytes(standalone).SequenceEqual(standaloneBefore), "standalone Local Files launcher preserved");
+        var inspection = Path.Combine("adapters", "local-files-inspection");
+        foreach (var entry in new[] { "pyproject.toml", "setup.ps1", "run_local_files_mcp.cmd", "verify_install.py",
+            "src/local_files_mcp/server.py", "src/local_files_mcp/inspection_worker.py", "src/local_files_mcp/receipts.py" })
+        {
+            var relative = Path.Combine(inspection, entry);
+            Check(File.ReadAllBytes(Path.Combine(target, relative)).SequenceEqual(File.ReadAllBytes(Path.Combine(candidate, relative))),
+                "upgrade installs Local Files inspection file " + entry);
+        }
+        Check(!Directory.Exists(Path.Combine(candidate, inspection, ".venv")) &&
+            !Directory.Exists(Path.Combine(candidate, inspection, "tests")) &&
+            !File.Exists(Path.Combine(candidate, inspection, "local-files-mcp.json")), "no local environment, tests or active config bundled");
         foreach (var name in JensenAnimationControl.AssetNames)
         {
             var relative = Path.Combine("Assets", "JensenAnimation", name);

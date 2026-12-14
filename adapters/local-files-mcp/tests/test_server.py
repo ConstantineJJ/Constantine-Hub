@@ -27,4 +27,4 @@ def test_mcp_server_module_imports_with_valid_config(tmp_path: Path, monkeypatch
     sys.modules.pop("local_files_mcp.server", None)
     module = importlib.import_module("local_files_mcp.server")
     assert module.mcp is not None
-    assert module.files_server_info()["version"] == "0.1.0"
+    assert module.files_server_info()["version"] == "0.2.0"

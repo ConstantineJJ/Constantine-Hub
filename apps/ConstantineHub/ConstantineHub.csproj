@@ -7,9 +7,9 @@
     <Nullable>enable</Nullable>
     <RootNamespace>ConstantineHub</RootNamespace>
     <AssemblyName>ConstantineHub</AssemblyName>
-    <Version>0.7.0</Version>
-    <AssemblyVersion>0.7.0.0</AssemblyVersion>
-    <FileVersion>0.7.0.0</FileVersion>
+    <Version>0.7.1</Version>
+    <AssemblyVersion>0.7.1.0</AssemblyVersion>
+    <FileVersion>0.7.1.0</FileVersion>
     <Product>ConHub.</Product>
     <Description>ConHub. local MCP control plane</Description>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
@@ -112,5 +112,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+    <Content Include="..\..\adapters\local-files-mcp\migration\*.cmd;..\..\adapters\local-files-mcp\migration\*.py;..\..\adapters\local-files-mcp\migration\README.md"
+             Link="adapters\local-files-inspection\migration\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from local_files_mcp import __version__
 
 try:
     from compression import zstd
@@ -74,7 +75,8 @@ def verify(home, launcher="run_local_files_mcp.cmd"):
                 env={"CONSTANTINE_FILES_CONFIG": str(config)},
             )
             async with stdio_client(p) as (read, write), ClientSession(read, write) as s:
-                await s.initialize()
+                init = await s.initialize()
+                assert init.server_info.version == __version__, "Unexpected MCP handshake version"
                 tools = {t.name: t for t in (await s.list_tools()).tools}
                 assert (
                     len(tools) == 32
@@ -93,7 +95,7 @@ def verify(home, launcher="run_local_files_mcp.cmd"):
                     return d
 
                 before = snap(root)
-                assert (await call("files_server_info"))["version"] == "0.2.0"
+                assert (await call("files_server_info"))["version"] == init.server_info.version
                 roots = (await call("files_roots"))["roots"]
                 assert len(roots) == 1 and Path(roots[0]["path"]) == root.resolve()
                 assert not (await call("files_server_info"))["shell_execution"]
@@ -165,4 +167,4 @@ def verify(home, launcher="run_local_files_mcp.cmd"):
 
 if __name__ == "__main__":
     verify(Path(__file__).resolve().parent)
-    print("Local Files MCP 0.2.0 verified over stdio: 24 Read + 8 Write on a disposable root.")
+    print(f"Local Files MCP {__version__} verified over stdio: 24 Read + 8 Write on a disposable root.")

@@ -3,6 +3,7 @@ from __future__ import annotations
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
+from . import __version__
 from .config import load_settings
 from .inspection_tools import register as register_inspectors
 from .service import LocalFilesService
@@ -13,7 +14,7 @@ _ADDITIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorld
 # Copy, move and write can overwrite a destination even though overwrite defaults to False.
 _DESTRUCTIVE = ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False)
 
-mcp = MCPServer("Constantine Local Files MCP")
+mcp = MCPServer("Constantine Local Files MCP", version=__version__)
 _service = LocalFilesService(load_settings())
 
 

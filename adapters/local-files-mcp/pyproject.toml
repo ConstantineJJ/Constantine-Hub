@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "constantine-local-files-mcp"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Allowlist-scoped local filesystem MCP server for Constantine Hub"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,6 +23,9 @@ test = ["PyYAML>=6.0.4", "defusedxml>=0.7.1", "ijson>=3.6.0", "tomli>=2; python_
 
 [project.scripts]
 constantine-local-files-mcp = "local_files_mcp.server:main"
+
+[tool.hatch.version]
+path = "src/local_files_mcp/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/local_files_mcp"]

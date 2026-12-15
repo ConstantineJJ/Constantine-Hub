@@ -129,8 +129,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ConstantineJJ/Tools-C
-          # Tools_C 4.5.0 "Godot Fix" (ConstantineJJ/Tools-C PR #5)
-          ref: c286044c53ad43e88d940551166303335bb047da
+          # Tools_C 4.5.2 (ConstantineJJ/Tools-C PR #6)
+          ref: 88496111d02a012145adc4be36153449e483c1ab
           path: artifacts/tools-c
 
       - name: Delivered Godot adapter - installed-copy check on the published package
@@ -223,7 +223,11 @@ jobs:
           if-no-files-found: error
 
       - name: Publish explicitly approved stable release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_stable && github.ref == 'refs/heads/main'
+        # The approved 0.8.1 transition only. Subsequent releases require manual dispatch.
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.publish_stable) ||
+           (github.event_name == 'push' && github.event.before == '5556348f0b7ce24c892f63b79b693c3a74db7ca9' && env.HUB_VERSION == '0.8.1'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2026-12-15 — Blender MCP recovery
+
+- ConHub replaces its own Blender tunnel after the current process reports a terminal stdio MCP exit, even if the wrapper still responds to health checks. Recovery skips application startup and never replays a tool call.
+- Automatic retries are at least 15 seconds apart, with up to three attempts in a rolling five-minute window. Manual controls remain available. External tunnels and ordinary tool errors do not trigger recovery.
+- Pair with the Tools_C 4.5.2 Blender adapter patch to bound oversized tool responses before transport.
+
 ## 0.8.0 — 2026-12-15 — Godot MCP for Tools_C 4.5.0 "Godot Fix"
 
 ### Fixed

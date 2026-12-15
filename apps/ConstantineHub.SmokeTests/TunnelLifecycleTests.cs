@@ -59,6 +59,10 @@ internal static class TunnelLifecycleTests
 
     internal static void Run()
     {
+        var budget = new StdioRecoveryBudget();
+        Require(budget.TryTake(0) && !budget.TryTake(14_999) && budget.TryTake(15_000) &&
+            budget.TryTake(30_000) && !budget.TryTake(299_999) && budget.TryTake(300_000),
+            "automatic recovery enforces cooldown and a rolling five-minute limit");
         var fixture = Path.Combine(Path.GetTempPath(), "hub-tunnel-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(fixture);
         var names = new[] { "TUNNEL_CLIENT_PROFILE_DIR", "TUNNEL_CLIENT_PROFILE_FILE", "CONSTANTINE_TUNNEL_CLIENT", "CONTROL_PLANE_API_KEY" };
@@ -96,6 +100,8 @@ internal static class TunnelLifecycleTests
             File.WriteAllText(profilePath + ".dead", "");
             Require(adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Degraded,
                 "readyz and stale probe_status cannot hide an exited MCP child");
+            adapter.CheckExitedStdioAsync().GetAwaiter().GetResult();
+            Require(!external.HasExited && adapter.Pid is null, "automatic recovery leaves external tunnels alone");
             try { adapter.StartAsync().GetAwaiter().GetResult(); throw new Exception("Dead external MCP Start unexpectedly succeeded"); }
             catch (ExternalTunnelControlException) { Require(!external.HasExited, "Start protects an external tunnel with a dead MCP child"); }
             try { adapter.RestartAsync().GetAwaiter().GetResult(); throw new Exception("Dead external MCP Restart unexpectedly succeeded"); }
@@ -128,6 +134,8 @@ internal static class TunnelLifecycleTests
             File.WriteAllText(profilePath + ".fault", "tool-error");
             adapter.GetStatusAsync().GetAwaiter().GetResult();
             Thread.Sleep(80);
+            adapter.CheckExitedStdioAsync().GetAwaiter().GetResult();
+            Require(adapter.Pid == firstPid, "ordinary tool errors never trigger automatic recovery");
             Require(adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Running,
                 "tool text resembling a terminal event cannot degrade a healthy tunnel");
             File.Delete(profilePath + ".emitted");
@@ -142,7 +150,10 @@ internal static class TunnelLifecycleTests
                 "terminal failure stays degraded until the owned process is replaced");
             var managed = (ManagedProcess)typeof(TunnelProfileAdapterBase).GetField("_ownedTunnel", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(adapter)!;
             var oldProcess = (Process)typeof(ManagedProcess).GetField("_process", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(managed)!;
-            adapter.StartAsync().GetAwaiter().GetResult();
+            var starts = adapter.ManualStarts;
+            Task.WhenAll(adapter.CheckExitedStdioAsync(), adapter.CheckExitedStdioAsync()).GetAwaiter().GetResult();
+            Require(adapter.ManualStarts == starts && File.ReadAllLines(profilePath + ".launches.jsonl").Length == 3,
+                "overlapping ticks replace the tunnel once without launching the application");
             Require(adapter.Pid != firstPid && adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Running,
                 "fresh owned process clears the prior terminal failure and restores readiness");
             typeof(ManagedProcess).GetMethod("ForwardOutput", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(managed,
@@ -153,6 +164,8 @@ internal static class TunnelLifecycleTests
             File.WriteAllText(profilePath + ".dead", "");
             Require(adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Degraded,
                 "Hub-owned tunnel reports a dead MCP child as degraded");
+            adapter.CheckExitedStdioAsync().GetAwaiter().GetResult();
+            Require(adapter.Pid == firstPid, "probe failures alone do not trigger recovery");
             // The replacement fixture represents a fresh child process.
             adapter.LogLine += line => { if (line.Contains("Stopped Hub-owned tunnel")) File.Delete(profilePath + ".dead"); };
             adapter.StartAsync().GetAwaiter().GetResult();
@@ -163,6 +176,7 @@ internal static class TunnelLifecycleTests
             Require(adapter.Pid is not null && adapter.Pid != firstPid && adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Running,
                 "Hub-owned Restart replaces its process and reaches readiness");
             adapter.StopAsync().GetAwaiter().GetResult();
+            adapter.CheckExitedStdioAsync().GetAwaiter().GetResult();
             Require(adapter.Pid is null && adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Stopped, "Hub-owned Stop releases its process and listener");
         }
         finally
@@ -195,6 +209,12 @@ internal static class TunnelLifecycleTests
         public override string Id => "smoke";
         public override string DisplayName => "Smoke tunnel";
         internal int? Pid => OwnedTunnelPid;
+        internal int ManualStarts { get; private set; }
+        public override Task StartAsync(CancellationToken cancellationToken = default)
+        {
+            ManualStarts++;
+            return base.StartAsync(cancellationToken);
+        }
         internal IReadOnlyList<string> Arguments => TunnelRunArguments;
     }
 }

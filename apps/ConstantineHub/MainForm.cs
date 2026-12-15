@@ -78,6 +78,8 @@ internal sealed partial class MainForm : Form
         _claudius.LogLine += LogFromAnyThread;
         _statusTimer.Tick += async (_, _) =>
         {
+            if (_exitRequested || IsDisposed) return;
+            _ = _blender.CheckExitedStdioAsync();
             if (_reconnect is not null) _ = _reconnect.CheckAsync();
             await RefreshStatusAsync();
         };

@@ -25,6 +25,11 @@ internal static class Program
             Console.Error.WriteLine("Unsupported fixture tunnel arguments.");
             return 2;
         }
+        if (args is ["--tunnel-lifecycle"])
+        {
+            TunnelLifecycleTests.Run();
+            return 0;
+        }
         if (args is ["--helper-package", var package])
         {
             HelperLifecycleTests.Run(package).GetAwaiter().GetResult();

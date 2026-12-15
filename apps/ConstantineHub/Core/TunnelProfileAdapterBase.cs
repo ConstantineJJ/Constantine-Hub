@@ -6,6 +6,8 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
 {
     private readonly ManagedProcess _ownedTunnel;
     private int _stdioExited;
+    private int _recovering;
+    private readonly StdioRecoveryBudget _recoveryBudget = new();
 
     protected TunnelProfileAdapterBase(string profileName)
     {
@@ -94,11 +96,35 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
         };
     }
 
-    public virtual async Task StartAsync(CancellationToken cancellationToken = default)
+    // Called by the Blender timer only. Never invoke an adapter's application launcher.
+    internal async Task CheckExitedStdioAsync()
+    {
+        if (Volatile.Read(ref _stdioExited) == 0 || OwnedTunnelPid is not int pid ||
+            Interlocked.Exchange(ref _recovering, 1) != 0) return;
+        try
+        {
+            await StartTunnelAsync(CancellationToken.None, pid);
+        }
+        catch (Exception ex) { Log("Automatic stdio recovery failed: " + ex.Message); }
+        finally { Volatile.Write(ref _recovering, 0); }
+    }
+
+    public virtual Task StartAsync(CancellationToken cancellationToken = default)
+        => StartTunnelAsync(cancellationToken, null);
+
+    private async Task StartTunnelAsync(CancellationToken cancellationToken, int? recoveryPid)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var initial = await ProbeRuntimeAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        if (recoveryPid.HasValue)
+        {
+            // A manual stop or replacement during the probe takes precedence.
+            if (OwnedTunnelPid != recoveryPid || Volatile.Read(ref _stdioExited) == 0 ||
+                initial.State != TunnelRuntimeState.McpUnavailable ||
+                !_recoveryBudget.TryTake(Environment.TickCount64)) return;
+            Log($"Automatic stdio recovery for owned PID {recoveryPid} (limit 3 per 5 minutes).");
+        }
         if (initial.State == TunnelRuntimeState.RunningExpected)
         {
             Log(_ownedTunnel.IsRunning
@@ -214,4 +240,21 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
             new Dictionary<string, string>());
 
     public void Dispose() => _ownedTunnel.Dispose();
+}
+
+internal sealed class StdioRecoveryBudget
+{
+    private readonly Queue<long> _attempts = new();
+    private long _nextAttempt;
+
+    internal bool TryTake(long now)
+    {
+        if (now < _nextAttempt) return false;
+        while (_attempts.TryPeek(out var oldest) && now - oldest >= 300_000)
+            _attempts.Dequeue();
+        if (_attempts.Count >= 3) return false;
+        _attempts.Enqueue(now);
+        _nextAttempt = now + 15_000;
+        return true;
+    }
 }

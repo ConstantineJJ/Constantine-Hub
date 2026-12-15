@@ -7,6 +7,12 @@ Manage local connections, inspect their health and keep Hub updated from GitHub 
 
 [Download the latest stable release](https://github.com/ConstantineJJ/Constantine-Hub/releases/latest)
 
+## Blender MCP recovery
+
+Starting with 0.8.1, the status timer restarts a Hub-owned Blender tunnel when its current wrapper reports that the stdio MCP command exited. It leaves Blender and external tunnels alone. Recovery is limited to three attempts in five minutes, at least 15 seconds apart. If failures persist, check the tunnel log and use the manual controls. Inspect the scene before repeating an interrupted operation.
+
+The response size guard is distributed separately with [Tools_C 4.5.2](https://github.com/ConstantineJJ/Tools-C/releases/tag/v4.5.2). Apply the Blender adapter patch and restart the bridge to activate it.
+
 ## Install
 
 1. Install the .NET 10 Desktop Runtime for Windows x64.

@@ -117,6 +117,7 @@ internal static class Program
             form.Show();
             Pump();
             WorkspaceHeaderTests.Run(form);
+            ReaperOfficeTests.Run(form);
             GodotRecoveryTests.Ui(form);
             WorkspaceFeaturesTests.WindowBehavior(form);
             WorkspaceFeaturesTests.PreviewExit();

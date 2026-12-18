@@ -168,19 +168,22 @@ internal static class UiPass
         var localSettingsButton = FindButton(localCard, "Settings");
         var settingsMenu = BuildSettingsMenu(form, localSettingsButton,
             FindButton(globalActions, "Check Updates"), FindButton(globalActions, "Save Log"));
+        settingsMenu.Items.Add("Diagnostics", null, (_, _) =>
+        {
+            form.ShowHubDashboard();
+            setLogExpanded(true);
+            dashboardFlow.ScrollControlIntoView(logHost);
+            log.Focus();
+        });
         var navigation = BuildNavigation(
             form,
             onHome: () =>
             {
+                form.ShowHubDashboard();
                 setLogExpanded(false);
                 dashboardFlow.AutoScrollPosition = Point.Empty;
             },
-            onDiagnostics: () =>
-            {
-                setLogExpanded(true);
-                dashboardFlow.ScrollControlIntoView(logHost);
-                log.Focus();
-            },
+            onHideReaper: form.HideBody,
             onUpdates: () => MainForm.InvokeButtonAction(FindButton(globalActions, "Check Updates")),
             onSettings: () => MainForm.InvokeButtonAction(localSettingsButton));
 
@@ -207,6 +210,7 @@ internal static class UiPass
         shell.Controls.Add(topBar, 1, 0);
         shell.SetColumnSpan(topBar, 2);
         shell.Controls.Add(dashboardFlow, 1, 1);
+        form.RegisterDashboard(shell, dashboardFlow);
         shell.Controls.Add(statusRail, 2, 1);
 
         form.Controls.Add(shell);
@@ -275,7 +279,7 @@ internal static class UiPass
     private static Control BuildNavigation(
         MainForm form,
         Action onHome,
-        Action onDiagnostics,
+        Action onHideReaper,
         Action onUpdates,
         Action onSettings)
     {
@@ -331,10 +335,17 @@ internal static class UiPass
         layout.Controls.Add(section, 0, 1);
 
         var home = MakeNavButton(form, "Home", active: true, onHome);
-        var diagnostics = MakeNavButton(form, "Diagnostics", active: false, onDiagnostics);
+        var hideReaper = MakeNavButton(form, "Hide Reaper", active: false, onHideReaper);
+        hideReaper.Name = "HideReaper";
+        var stop = MakeNavButton(form, "Disconnect", active: false, form.StopOffice);
+        stop.Name = "StopReaper";
+        form.SetOfficeShortcuts(hideReaper, stop);
+        layout.Controls.Add(stop, 0, 5);
+        stop.Dock = DockStyle.Top;
+        stop.Height = Scale(form, 42);
         var updates = MakeNavButton(form, "Updates", active: false, onUpdates);
         layout.Controls.Add(home, 0, 2);
-        layout.Controls.Add(diagnostics, 0, 3);
+        layout.Controls.Add(hideReaper, 0, 3);
         layout.Controls.Add(updates, 0, 4);
 
         var settings = MakeNavButton(form, "Settings", active: false, onSettings);
@@ -370,7 +381,7 @@ internal static class UiPass
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 180)));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 278)));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 320)));
 
         var left = new TableLayoutPanel
         {
@@ -424,6 +435,7 @@ internal static class UiPass
             button.Margin = new Padding(0, 0, Scale(form, 4), 0);
             actions.Controls.Add(button);
         }
+        actions.Controls.Add(form.CreateInboxShortcut());
         layout.Controls.Add(actions, 2, 0);
 
         panel.Controls.Add(layout);

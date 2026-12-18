@@ -23,6 +23,13 @@ internal static class Program
 
     private static void Run(string[] args)
     {
+        if (args is ["--reaper-preview"])
+        {
+            ApplicationConfiguration.Initialize();
+            using var preview = new Reaper.OfficePreview();
+            Application.Run(preview);
+            return;
+        }
         Core.TrayIdentity.Initialize();
         ApplicationConfiguration.Initialize();
 

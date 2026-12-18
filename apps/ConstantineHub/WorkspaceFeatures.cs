@@ -85,12 +85,6 @@ internal sealed partial class MainForm
         void FitRail() { foreach (var control in new[] { services, project }) control.Width = Math.Max(S(180), flow.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4); }
         flow.SizeChanged += (_, _) => FitRail(); FitRail(); ReloadProjects();
 
-        var navigation = shell.GetControlFromPosition(0, 0)!;
-        var nav = HelperDescendants<TableLayoutPanel>(navigation).First(p => p.RowCount >= 8 && p.ColumnCount == 1);
-        var files = MakeButton("Files / Файлы", async (_, _) => await OpenFileInboxAsync());
-        files.Name = "OpenFileInbox"; files.Dock = DockStyle.Fill; files.Height = S(42); files.Font = new Font("Segoe UI", 10F);
-        nav.Controls.Add(files, 0, 4); nav.RowStyles[4].Height = S(48);
-
         _logTimer.Tick += (_, _) =>
         {
             for (var i = 0; i < 100 && _pendingLogs.TryDequeue(out var message); i++)

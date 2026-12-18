@@ -13,6 +13,7 @@ internal sealed partial class MainForm
         var homeHost = HelperDescendants<Panel>(top).First(p => p.Name == "TopNavigationHost");
         home.Parent!.Controls.Remove(home);
         homeHost.Controls.Add(home); home.Dock = DockStyle.Left; home.Width = S(95); home.Margin = Padding.Empty;
+        AttachOfficeNavigation(homeHost, home);
         nav.RowStyles[2].Height = 0;
 
         // Reuse the real selector and actions, so project switching keeps its existing validation.

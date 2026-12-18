@@ -98,6 +98,7 @@ internal sealed partial class MainForm : Form
         Disposed += (_, _) => { _trayIcon.ContextMenuStrip?.Dispose(); _trayIcon.Dispose(); _reconnect?.Dispose(); };
         FormClosing += (_, e) =>
         {
+            StopOffice();
             if (!_exitRequested && _closeToTray && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
@@ -401,6 +402,8 @@ internal sealed partial class MainForm : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Start All", null, async (_, _) => await StartAllAsync());
         menu.Items.Add("Stop Hub-Owned", null, async (_, _) => await StopAllOwnedAsync());
+        menu.Items.Add("Hide Reaper", null, (_, _) => HideBody());
+        menu.Items.Add("Disconnect Reaper", null, (_, _) => StopOffice());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => RequestExit());
 
@@ -549,6 +552,7 @@ internal sealed partial class MainForm : Form
 
     private async Task StopAllOwnedAsync()
     {
+        StopOffice();
         Log("Stop Hub-Owned requested. External/adopted tunnels will be left untouched.");
         if (HelperInGlobalActions()) await RunAdapterActionQuietAsync("Stop MCP Helper", _helper.StopAsync);
         await RunAdapterActionQuietAsync("Stop Godot MCP", _godot.StopAsync);
@@ -758,6 +762,7 @@ internal sealed partial class MainForm : Form
             if (answer != DialogResult.Yes)
                 return;
 
+            StopOffice();
             Log("Downloading and verifying update package…");
             await _updates.StageAndLaunchAsync(update, current);
             Log("Updater started. ConHub. will now exit and restart.");

@@ -33,6 +33,7 @@ obj/
 Thumbs.db
 
 # Portable runtime files are distributed as release assets, never as source.
+/Reaper/
 *.exe
 *.dll
 *.pdb

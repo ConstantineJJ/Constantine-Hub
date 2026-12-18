@@ -3,22 +3,46 @@ using System.Text.Json;
 
 namespace ConstantineHub.Updater;
 
-/// <summary>Only an old Helper manifest can authorize retiring a package-owned file.</summary>
+/// <summary>Retire only known package files with matching hashes, using the rollback journal.</summary>
 internal static class PackageRetirement
 {
     private const string HelperRoot = "adapters/mcp-helper";
     private const string Manifest = HelperRoot + "/package-manifest.json";
     internal sealed record RetiredFile(string Relative, string Target, string Backup);
 
+    // Published 0.5.4 and 0.5.5-0.8.1 assets only. Preserve custom replacements.
+    private static readonly (string Path, string Hash)[] LegacyArtwork =
+    [
+        ("Assets/JensenAnimation/Jensen_Connected.png", "98ba0b00b3f01a7076a335c871862423c8efab27721728655451457f7a59aa16"),
+        ("Assets/JensenAnimation/Jensen_Disconnected.png", "c8f80e977a24fe45765c040264767cca3ad3c6134d39d7a6319aad9eeb57180e"),
+        ("Assets/JensenAnimation/Jensen_Dollar.png", "c3f8f56db74f3fa8ac00c166e9f0015edbb69fedb247e39c74e4af9e79a644c2"),
+        ("Jensen_DollarEye.png", "c3f8f56db74f3fa8ac00c166e9f0015edbb69fedb247e39c74e4af9e79a644c2"),
+        ("Assets/JensenAnimation/Jensen_RaysBurst.png", "eae71678df1dff29089c4433b20a76896bac097f921464a77bfbb546f2817b78"),
+        ("Assets/JensenAnimation/Jensen_RaysRing.png", "378667098f4434e4ab9997036180ca22b3e8c9dd746bca00a7bc81246fd3b58c"),
+        ("Assets/JensenAnimation/Jensen_Sparkle.png", "c6a0b4a39a566fb5e4b20af5b9d717766eb7e65744d0839892ee91606538843e"),
+        ("Jensen_Sparkle.png", "c6a0b4a39a566fb5e4b20af5b9d717766eb7e65744d0839892ee91606538843e"),
+        ("Jensen with rays.png", "2194e7ba0b154824fac2f5516a306c710ca90dff030a7c70cfd854c1a4fdca6e"),
+    ];
+
     internal static IReadOnlyList<RetiredFile> Plan(string source, string target, string backupRoot)
     {
+        var retired = new List<RetiredFile>();
+        foreach (var (relative, hash) in LegacyArtwork)
+        {
+            if (File.Exists(Resolve(source, relative))) continue;
+            var path = Resolve(target, relative);
+            if (!File.Exists(path)) continue;
+            using var stream = File.OpenRead(path);
+            if (Convert.ToHexStringLower(SHA256.HashData(stream)) == hash)
+                retired.Add(new(relative.Replace('/', Path.DirectorySeparatorChar), path, Resolve(backupRoot, relative)));
+        }
+
         var nextManifest = Resolve(source, Manifest);
         var previousManifest = Resolve(target, Manifest);
         // Releases before Helper was introduced have no package files to retire.
-        if (!File.Exists(nextManifest) || !File.Exists(previousManifest)) return [];
+        if (!File.Exists(nextManifest) || !File.Exists(previousManifest)) return retired;
         var next = ReadManifest(nextManifest);
         var previous = ReadManifest(previousManifest);
-        var retired = new List<RetiredFile>();
         foreach (var file in previous.Where(file => !next.ContainsKey(file.Key)))
         {
             var relative = HelperRoot + "/" + file.Key;

@@ -51,12 +51,11 @@ internal static class ReleaseUpgradeTests
         Check(!Directory.Exists(Path.Combine(candidate, inspection, ".venv")) &&
             !Directory.Exists(Path.Combine(candidate, inspection, "tests")) &&
             !File.Exists(Path.Combine(candidate, inspection, "local-files-mcp.json")), "no local environment, tests or active config bundled");
-        foreach (var name in JensenAnimationControl.AssetNames)
-        {
-            var relative = Path.Combine("Assets", "JensenAnimation", name);
-            Check(File.ReadAllBytes(Path.Combine(target, relative)).SequenceEqual(File.ReadAllBytes(Path.Combine(candidate, relative))),
-                "upgrade installs the exact new animation layer: " + name);
-        }
+        Check(!Directory.Exists(Path.Combine(candidate, "Assets", "JensenAnimation")) &&
+            !File.Exists(Path.Combine(candidate, "Jensen with rays.png")), "release excludes retired artwork");
+        if (previousVersion?.StartsWith("0.5.4.") == true)
+            Check(!File.Exists(Path.Combine(target, "Jensen with rays.png")) &&
+                File.Exists(Path.Combine(backup, "Jensen with rays.png")), "upgrade retires original 0.5.4 artwork with rollback");
         var exe = Path.Combine(target, "adapters", "mcp-helper", "McpHelper.exe");
         Check(HelperPackage.Verify(exe) == "0.1.2", "upgraded installation contains complete verified Helper 0.1.2 package");
         var workspace = Path.Combine(fixture, "workspace"); Directory.CreateDirectory(workspace);

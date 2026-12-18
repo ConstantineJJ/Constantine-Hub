@@ -25,7 +25,7 @@ internal static class BlenderSettingsStore
         PropertyNameCaseInsensitive = true
     };
 
-    internal static string ConfigPath => Path.Combine(
+    internal static string ConfigPath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "ConstantineHub",
         "blender.json");

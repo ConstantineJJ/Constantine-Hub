@@ -1,6 +1,7 @@
 using ConstantineHub;
 using System.Diagnostics;
 using ConstantineHub.Adapters.Godot;
+using ConstantineHub.Adapters.Blender;
 using ConstantineHub.Core;
 using Tomlyn;
 using Tomlyn.Model;
@@ -20,6 +21,14 @@ internal static class Program
             return TunnelLifecycleTests.Serve(profile);
         if (args is ["run", "--profile", var serializedProfile, "--mcp.max-concurrent-requests", "1"])
             return TunnelLifecycleTests.Serve(serializedProfile);
+        if (args is ["run", "--profile", "constantine-files", "--mcp.max-concurrent-requests", "1",
+            "--health.listen-addr", "127.0.0.1:0", "--health.url-file", var healthFile])
+            return TunnelLifecycleTests.Serve("constantine-files", healthFile);
+        if (args is ["--files-tunnel"])
+        {
+            LocalFilesTunnelTests.Run();
+            return 0;
+        }
         if (args is ["run", ..])
         {
             Console.Error.WriteLine("Unsupported fixture tunnel arguments.");
@@ -59,22 +68,6 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if (args is ["--jensen-animation"])
-        {
-            JensenAnimationTests.Run();
-            JensenAnimationTests.Rendering();
-            return 0;
-        }
-        if (args is ["--nvidia-live"])
-        {
-            NvidiaUiTests.Live().GetAwaiter().GetResult();
-            return 0;
-        }
-        if (args is ["--nvidia-managed", var nvidiaTunnelId])
-        {
-            NvidiaManagedTests.RunAsync(nvidiaTunnelId).GetAwaiter().GetResult();
-            return 0;
-        }
         if (args is ["--replay-logs", var firstLog, var secondLog])
         {
             LogReplayDiagnostics.Run([firstLog, secondLog]);
@@ -89,7 +82,6 @@ internal static class Program
             }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
             TestConnections();
             ReconnectTests.Run();
-            JensenAnimationTests.Run();
             GodotRecoveryTests.Run();
             TrayIdentityTests.Run();
             TestUpdater();
@@ -102,6 +94,8 @@ internal static class Program
             Directory.CreateDirectory(fixture);
             File.WriteAllText(Path.Combine(fixture, "project.godot"), "[application]\nconfig/name=\"Hub smoke tests\"\n");
             Environment.SetEnvironmentVariable("CONSTANTINE_GODOT_MCP_CONFIG", Path.Combine(fixture, "godot.json"));
+            BlenderSettingsStore.ConfigPath = Path.Combine(fixture, "blender.json");
+            BlenderSettingsStore.Save(BlenderSettings.Default with { AutoLaunchBlender = false });
             Environment.SetEnvironmentVariable("CONSTANTINE_FILES_CONFIG", Path.Combine(fixture, "files.json"));
             Environment.SetEnvironmentVariable("CONSTANTINE_HELPER_SETTINGS", Path.Combine(fixture, "helper.json"));
             Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_DIR", fixture);
@@ -122,8 +116,7 @@ internal static class Program
             Console.WriteLine("Showing UI");
             form.Show();
             Pump();
-            NvidiaUiTests.Run(form);
-            JensenAnimationTests.Rendering();
+            WorkspaceHeaderTests.Run(form);
             GodotRecoveryTests.Ui(form);
             WorkspaceFeaturesTests.WindowBehavior(form);
             WorkspaceFeaturesTests.PreviewExit();
@@ -144,7 +137,7 @@ internal static class Program
             form.Size = originalSize;
             Pump();
 
-            var starts = Descendants<Button>(form).Where(b => b.Text == "Start" && !b.Name.StartsWith("nvidia-")).ToArray();
+            var starts = Descendants<Button>(form).Where(b => b.Text == "Start").ToArray();
             var legacy = starts.Where(b => b.Tag is EventHandler).ToArray();
             var headers = starts.Where(b => b.Tag is null).ToArray();
             Check(legacy.Length == 4 && headers.Length == 4, "four adapter Start actions including Claudius");
@@ -167,7 +160,7 @@ internal static class Program
                 Pump();
             }
             HelperUiTests.Run(form);
-            foreach (var action in Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-") && !b.Name.StartsWith("nvidia-")))
+            foreach (var action in Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-")))
             {
                 var calls = 0;
                 action.Tag = new EventHandler((_, _) => calls++);
@@ -178,7 +171,7 @@ internal static class Program
             foreach (var id in new[] { "local-files", "blender", "godot" })
                 form.UpdateTunnelActions(id, AdapterState.External);
             var protectedActions = Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-") &&
-                !b.Name.StartsWith("nvidia-") && !b.Name.StartsWith("claudius-")).ToArray();
+                !b.Name.StartsWith("claudius-")).ToArray();
             Check(protectedActions.Length == 6 && protectedActions.All(b => !b.Enabled), "external tunnels disable Stop/Restart in all adapter cards");
             Check(Descendants<Button>(form).Where(b => b.Name is "claudius-stop" or "claudius-restart").Count(b => b.Enabled) == 2,
                 "Claudius channel controls stay independent of external Jarvis tunnels");

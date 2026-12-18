@@ -14,6 +14,8 @@ internal static class PackageRetirementTests
         try
         {
             var valid = Prepare(fixture, "valid");
+            var customArt = Path.Combine(valid.Target, "Jensen with rays.png");
+            File.WriteAllText(customArt, "custom replacement");
             var original = Hashes(valid.Target);
             using (var locked = new FileStream(valid.Obsolete, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
@@ -23,6 +25,7 @@ internal static class PackageRetirementTests
                     "obsolete-file lock changes no payload, retired files or rollback journal");
             }
             Apply(valid);
+            Check(File.ReadAllText(customArt) == "custom replacement", "preserve user-replaced artwork");
             Check(!File.Exists(valid.Obsolete) && File.Exists(Path.Combine(valid.Backup, "adapters", "mcp-helper", "licenses", "runtime-10.0.13.txt")),
                 "only obsolete old-manifest files are retired and backed up");
             Check(File.ReadAllText(Path.Combine(valid.Target, "user-notes.txt")) == "user root file" &&

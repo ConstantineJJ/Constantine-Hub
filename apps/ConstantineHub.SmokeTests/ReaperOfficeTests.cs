@@ -4,11 +4,51 @@ namespace ConstantineHub.SmokeTests;
 
 internal static class ReaperOfficeTests
 {
+    internal static void Diagnose(MainForm form)
+    {
+        var page = (OfficePage)form.Controls.Find("ReaperOffice", true).Single();
+        ((Button)page.Controls.Find("ReaperConnect", true).Single()).PerformClick();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        while (page.Checking && timer.Elapsed.TotalSeconds < 18)
+        {
+            Application.DoEvents();
+            Thread.Sleep(20);
+        }
+        Application.DoEvents();
+        Console.WriteLine(page.Session.Report());
+        var button = (Button)page.Controls.Find("ReaperConnect", true).Single();
+        Console.WriteLine($"checking={page.Checking} button={button.Text} log={page.Controls.Find("ReaperLog", true).Single().Bounds}");
+        Check(page.Checking == (button.Text == "Остановить туннель"), "button follows client lifetime");
+        Check(page.Session.Report().Contains("Reaper MCP ответил"), "HTTP initialize across the actual supervisor pipe");
+        Check(!page.Session.Connected && !page.Session.Demo, "no desktop grant during diagnosis");
+        Capture(form, "link");
+        page.Disconnect();
+        Check(!page.Checking && !page.Session.History.Any(), "gateway stopped and diagnostic log cleared");
+    }
+
     internal static void Run(MainForm form)
     {
         long time = 0;
         var state = new OfficeSession(() => time);
-        state.CheckConnection();
+        using var link = new ReaperLink(state.Diagnostic);
+        link.Apply("LOCAL");
+        Check(link.Local && !link.Polling, "local MCP does not assert cloud access");
+        link.Apply("POLL");
+        link.Apply("CALL 12AB45CD 101");
+        Check(link.Polling && link.Receipt.Contains("12AB45CD") && !state.Report().Contains("12AB45CD"), "diagnostic receipt stays out of logs");
+        link.Apply("BLOCKED");
+        Check(!link.Polling && !state.Connected && state.Report().Contains("443"), "network denied loses readiness");
+        link.Reset();
+        Check(!link.Local && link.Receipt == "", "receipt cleared at lease end");
+        foreach (bool question in new[] { false, true })
+        {
+            using var clip = Portrait.Clip(question);
+            if (clip == null) continue;
+            var dim = System.Drawing.Imaging.FrameDimension.Time;
+            var count = clip.Image.GetFrameCount(dim);
+            for (int i = 0; i < count; i++) clip.Image.SelectActiveFrame(dim, i);
+            Check(count > 1, $"all {count} GIF frames remain readable after file close");
+        }
         Check(!state.Connected && !state.Materialize() && !state.Request(), "no unverified route");
         state.StartDemo();
         Check(!state.Showing && state.Materialize() && !state.Materialize(), "manual single body");
@@ -53,7 +93,10 @@ internal static class ReaperOfficeTests
         header.Width = originalWidth;
         header.Dock = DockStyle.Fill;
         Capture(form, "home");
-        Click("ReaperConnect");
+        Check(ReaperLink.ReadId(Path.Combine(AppContext.BaseDirectory, "missing-" + Guid.NewGuid())) == null,
+            "missing local config cannot start client");
+        Click("ReaperLog");
+        Capture(form, "diagnostic");
         Click("ReaperLog");
         Check(!page.Session.Connected && !page.Session.Demo, "Connect cannot silently enter demo");
         Click("ReaperDemo");

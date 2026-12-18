@@ -6,10 +6,17 @@ internal sealed class OfficePage : UserControl
     private readonly Form _owner;
     private readonly Action _changed;
     private readonly Bitmap? _portrait = Portrait.Load();
+    private readonly PictureBox _badge;
+    private readonly Image? _icon;
+    private Portrait.ClipImage? _clip;
+    private int _clipMode;
     private readonly System.Windows.Forms.Timer _expiry = new() { Interval = 500 };
     private readonly Label _presence, _question, _journal, _mode, _tip;
     private readonly FlowLayoutPanel _stack, _details;
     private readonly Button _logButton;
+    private readonly Label _diagnostics;
+    private readonly ReaperLink _link;
+    internal bool Checking => _link.Running;
     private bool _expanded;
     private readonly Button _demo, _connect, _show, _hide, _request, _open, _yes, _no, _cancel;
     private ReaperBody? _body;
@@ -26,6 +33,13 @@ internal sealed class OfficePage : UserControl
     {
         _owner = owner;
         _changed = changed;
+        _link = new ReaperLink(message =>
+        {
+            if (IsDisposed || Disposing) return;
+            if (message.Length != 0) _result = null;
+            Session.Diagnostic(message);
+            Render();
+        });
         Name = "ReaperOffice";
         Dock = DockStyle.None;
         Margin = new Padding(0, 0, 0, 10 * owner.DeviceDpi / 96);
@@ -87,13 +101,13 @@ internal sealed class OfficePage : UserControl
         }
 
         var header = Row(_stack);
-        var badge = new PictureBox
+        _badge = new PictureBox
         {
             Name = "ReaperPortrait", Size = new Size(S(70), S(70)), SizeMode = PictureBoxSizeMode.Zoom,
             Margin = new Padding(0, 0, S(13), 0), Image = UiPass.LoadAsset("reaper_avatar_5.png")
         };
-        badge.Disposed += (_, _) => badge.Image?.Dispose();
-        header.Controls.Add(badge);
+        _icon = _badge.Image;
+        header.Controls.Add(_badge);
         var title = Row(header);
         title.FlowDirection = FlowDirection.TopDown;
         title.WrapContents = false;
@@ -103,10 +117,10 @@ internal sealed class OfficePage : UserControl
 
         _question = Line(_stack, "", Ink, 10.5f, true);
         var actions = Row(_stack);
-        _demo = ActionButton(actions, "ReaperDemo", "Начать тест", () =>
+        _demo = ActionButton(actions, "ReaperDemo", "Тест аватара", () =>
         {
             if (Session.Demo) Disconnect();
-            else { _result = null; Session.StartDemo(); }
+            else if (!Checking) { _result = null; _link.Reset(); Session.StartDemo(); }
         }, true);
         _show = ActionButton(actions, "ReaperShow", "&Показать аватар", ShowBody);
         _hide = ActionButton(actions, "ReaperDismiss", "Скрыть", Dismiss);
@@ -123,11 +137,13 @@ internal sealed class OfficePage : UserControl
         _yes = ActionButton(actions, "ReaperYes", "Оставить", () => Answer(true), true);
         _no = ActionButton(actions, "ReaperNo", "Скрыть аватар", () => Answer(false));
         _cancel = ActionButton(actions, "ReaperCancel", "Без ответа", () => Answer(null));
-        _connect = ActionButton(actions, "ReaperConnect", "Проверить связь", () =>
+        _connect = ActionButton(actions, "ReaperConnect", "Проверить туннель", () =>
         {
-            Session.CheckConnection();
+            if (Checking) { Disconnect(); return; }
+            _result = _error = null;
             _expanded = true;
-        });
+            _link.Start();
+        }, true);
         _logButton = ActionButton(actions, "ReaperLog", "Журнал", () => _expanded = !_expanded);
         _tip = Line(_stack, "", Amber, 9);
         _tip.Margin = new Padding(0, S(4), 0, S(3));
@@ -151,7 +167,7 @@ internal sealed class OfficePage : UserControl
         _details.FlowDirection = FlowDirection.TopDown;
         _details.WrapContents = false;
         Line(_details, "Диагностика подключения", Purple, 10, true);
-        Line(_details, "Клиент и права не проверены. Успешных обменов с Жнецом нет.", MutedText, 9);
+        _diagnostics = Line(_details, "", MutedText, 9);
         Line(_details, "Локальный журнал очищается при отключении. Текст ответов не записывается.", MutedText, 9);
         _journal = Line(_details, "", Ink, 9);
         ActionButton(_details, "ReaperExport", "Сохранить отчёт…", ExportReport);
@@ -168,6 +184,7 @@ internal sealed class OfficePage : UserControl
         SizeChanged += (_, _) => Fit();
         _expiry.Tick += (_, _) =>
         {
+            if (Checking) { _link.Pump(); return; }
             Session.Expire();
             if (!Session.Pending.HasValue) _result = "Время ответа истекло. Можно повторить тест.";
             Render();
@@ -179,7 +196,7 @@ internal sealed class OfficePage : UserControl
     private void ExportReport()
     {
         using var dialog = new SaveFileDialog { Filter = "Text (*.txt)|*.txt",
-            FileName = $"Reaper-demo-{DateTime.Now:yyyyMMdd-HHmmss}.txt", AddExtension = true };
+            FileName = $"Reaper-{(Session.Demo ? "demo" : "C0")}-{DateTime.Now:yyyyMMdd-HHmmss}.txt", AddExtension = true };
         if (dialog.ShowDialog(_owner) != DialogResult.OK) return;
         try
         {
@@ -237,9 +254,11 @@ internal sealed class OfficePage : UserControl
 
     internal void Disconnect()
     {
+        var checking = Checking;
+        _link.Reset();
         Session.Disconnect();
         _expanded = false;
-        _result = "Локальный тест завершён. Журнал очищен.";
+        _result = checking ? "Туннель Жнеца остановлен. Журнал очищен." : "Локальный тест завершён. Журнал очищен.";
         CloseBody();
         _error = null;
         Render();
@@ -250,13 +269,27 @@ internal sealed class OfficePage : UserControl
         var demo = Session.Demo;
         if (!Session.Interactive) _selected = null;
         var pending = Session.Pending.HasValue;
-        _expiry.Enabled = pending;
-        _mode.Text = demo ? "DEMO    /    ТОЛЬКО НА ЭТОМ ПК" : "REAPER    /    ЛОКАЛЬНАЯ ПРОВЕРКА";
-        _presence.Text = "Связь отключена     •     " + (Session.Showing ? "Аватар виден" : "Аватар скрыт") +
+        var clipMode = !demo ? 0 : Session.Interactive ? 2 : 1;
+        if (_clipMode != clipMode)
+        {
+            _clipMode = clipMode;
+            _badge.Image = _icon;
+            _clip?.Dispose();
+            _clip = demo ? Portrait.Clip(Session.Interactive) : null;
+            if (_clip != null) _badge.Image = _clip.Image;
+        }
+        _expiry.Enabled = pending || Checking;
+        _mode.Text = demo ? "DEMO    /    ТОЛЬКО НА ЭТОМ ПК" : "REAPER    /    ДИАГНОСТИКА C0";
+        _presence.Text = (_link.Polling ? "Туннель активен" : "Туннель не подтверждён") + "     •     " + (Session.Showing ? "Аватар виден" : "Аватар скрыт") +
             "     •     " + (Session.Restrictions == Attention.Normal ? "Обычный режим" : Session.Restrictions.ToString().ToUpperInvariant());
-        _demo.Text = demo ? "Завершить тест" : "Начать тест";
-        _demo.Visible = !Session.Interactive;
+        _demo.Text = demo ? "Завершить тест" : "Тест аватара";
+        _demo.Visible = !Session.Interactive && !Checking;
         _connect.Visible = !demo;
+        _connect.Text = Checking ? "Остановить туннель" : "Проверить туннель";
+        _diagnostics.Text = demo ? "Демо работает локально." :
+            (_link.Local ? "Локальный MCP ответил" : "Локальный MCP пока не проверен") +
+            "   ·   Подписки нет   ·   Доступ к ПК закрыт" +
+            (_link.Receipt.Length > 0 ? Environment.NewLine + _link.Receipt : "");
         _show.Visible = demo && !Session.Showing && !pending;
         _hide.Visible = demo && Session.Showing && !Session.Interactive;
         _request.Visible = demo && !pending && Session.AllowQuestions;
@@ -264,13 +297,14 @@ internal sealed class OfficePage : UserControl
         _yes.Visible = _no.Visible = _cancel.Visible = Session.Interactive;
         _question.Text = _error ?? (pending ?
             Session.Interactive || Session.CanPrompt ? "Оставить Жнеца на рабочем столе?" : "Один вопрос ждёт ответа в тихом режиме." :
-            _result ?? (!demo ? "Проверь, как Жнец появится на рабочем столе и отреагирует на ответ." :
+            _result ?? (!demo ? _link.Status :
                 !Session.AllowQuestions ? "Включи «Вопросы», чтобы проверить ответ." :
                 Session.Showing ? "Теперь задай тестовый вопрос и выбери, оставить ли аватар." :
                 "Покажи аватар или сразу задай тестовый вопрос."));
         _tip.Text = pending ? $"Осталось {Session.SecondsLeft} с   ·   Esc скрывает аватар и сохраняет вопрос" :
             demo ? "Ответы остаются на ПК. Esc — скрыть. Ctrl + Shift + F12 — отключить." :
-            "У Жнеца пока нет подтверждённого канала. Тест не отправляет сообщения в чат.";
+            Checking ? "До 15 минут. Сохрани отчёт до остановки. Ответы в чат отключены." :
+            "«Проверить туннель» запустит Reaper MCP на 15 минут. Тест аватара работает локально.";
         _logButton.Text = _expanded ? "Свернуть журнал" : "Журнал";
         _details.Visible = _expanded;
         _journal.Text = Session.History.Any() ? string.Join(Environment.NewLine, Session.History.Take(8)) : "Событий пока нет";
@@ -279,8 +313,12 @@ internal sealed class OfficePage : UserControl
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
+            _link.Dispose();
+            _badge.Image = null;
+            _clip?.Dispose();
+            _icon?.Dispose();
             _expiry.Dispose();
             CloseBody();
             _portrait?.Dispose();

@@ -6,7 +6,6 @@ internal enum Attention { Normal = 0, Dnd = 1, Focus = 2, Playtest = 4 }
 // This controller is UI-thread confined. Demo traffic cannot enter a real transport.
 internal sealed class OfficeSession(Func<long> now)
 {
-    internal const string Blocked = "C0 · Источник команд и подписка не подтверждены";
     internal bool Demo { get; private set; }
     internal bool Connected => false;
     internal bool Showing { get; private set; }
@@ -28,7 +27,8 @@ internal sealed class OfficeSession(Func<long> now)
     internal Guid? Pending { get; private set; }
     private long _deadline;
     internal long SecondsLeft => Math.Max(0, _deadline - now() + 999) / 1000;
-    internal string Report() => "ConHub Reaper / DEMO / offline\n" + string.Join("\n", _history);
+    internal string Report() => "ConHub Reaper / " + (Demo ? "DEMO" : "C0") +
+        " / no chat delivery\n" + string.Join("\n", _history);
     private readonly Queue<string> _history = new();
     internal IEnumerable<string> History => _history.Reverse();
 
@@ -38,7 +38,10 @@ internal sealed class OfficeSession(Func<long> now)
         _history.Enqueue($"{DateTime.Now:HH:mm:ss}     {entry}");
     }
 
-    internal void CheckConnection() => Add(Blocked);
+    internal void Diagnostic(string message)
+    {
+        if (message.Length != 0 && !Demo) Add(message);
+    }
 
     internal void StartDemo()
     {

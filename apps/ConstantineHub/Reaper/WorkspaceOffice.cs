@@ -31,8 +31,7 @@ internal sealed partial class MainForm
     {
         if (_hideReaper is null || _disconnectReaper is null) return;
         _hideReaper.Visible = _office?.Session.Showing == true;
-        var demo = _office?.Session.Demo == true;
-        _disconnectReaper.Visible = demo;
+        _disconnectReaper.Visible = _office?.Session.Demo == true || _office?.Checking == true;
     }
 
     internal void HideBody() => _office?.Dismiss();
@@ -40,7 +39,8 @@ internal sealed partial class MainForm
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
-        if (keyData == (Keys.Control | Keys.Shift | Keys.F12) && _office?.Session.Demo == true)
+        if (keyData == (Keys.Control | Keys.Shift | Keys.F12) &&
+            (_office?.Session.Demo == true || _office?.Checking == true))
         {
             StopOffice();
             return true;

@@ -8,14 +8,66 @@ namespace ConstantineHub.Reaper;
 internal static class Portrait
 {
     // Installed Hub: <root>/dist/ConHub. Preview: <root>/Reaper/Office-preview.
-    internal static Bitmap? Load()
+    private static string[] Roots()
     {
         var root = Environment.GetEnvironmentVariable("CONSTANTINE_REAPER_HOME");
         var app = AppContext.BaseDirectory;
-        string[] candidates = string.IsNullOrWhiteSpace(root)
+        return string.IsNullOrWhiteSpace(root)
             ? [Path.Combine(app, "Reaper"), Path.Combine(app, "..", "Reaper"), Path.Combine(app, "..", "..", "Reaper")]
             : [root];
-        foreach (var dir in candidates)
+    }
+
+    // Delivery GIFs have a matte. Only play them inside the card.
+    internal sealed class ClipImage(Image image, MemoryStream stream) : IDisposable
+    {
+        internal Image Image => image;
+        public void Dispose()
+        {
+            image.Dispose();
+            stream.Dispose();
+        }
+    }
+
+    internal static ClipImage? Clip(bool question)
+    {
+        foreach (var dir in Roots())
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(dir) || new Uri(Path.GetFullPath(dir)).IsUnc) continue;
+                var file = Path.Combine(dir, "Delivery_v1", "preview", "gif",
+                    question ? "question_dark.gif" : "idle_neutral_dark.gif");
+                if (!File.Exists(file) || new FileInfo(file).Length is < 16 or > 3000000) continue;
+                using var input = File.OpenRead(file);
+                var header = new byte[10];
+                input.ReadExactly(header);
+                if (!header.AsSpan(0, 6).SequenceEqual("GIF89a"u8) ||
+                    BitConverter.ToUInt16(header, 6) != 256 || BitConverter.ToUInt16(header, 8) != 256) continue;
+                input.Position = 0;
+                // GDI+ decodes later frames lazily. Keep the stream for the whole clip.
+                var memory = new MemoryStream();
+                Image? source = null;
+                try
+                {
+                    input.CopyTo(memory);
+                    memory.Position = 0;
+                    source = Image.FromStream(memory);
+                    if (source.GetFrameCount(FrameDimension.Time) is >= 2 and <= 160)
+                        return new ClipImage(source, memory);
+                }
+                catch { source?.Dispose(); memory.Dispose(); throw; }
+                source?.Dispose();
+                memory.Dispose();
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException
+                or ExternalException or OutOfMemoryException or UriFormatException) { }
+        }
+        return null;
+    }
+
+    internal static Bitmap? Load()
+    {
+        foreach (var dir in Roots())
         {
             try
             {

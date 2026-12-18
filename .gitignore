@@ -34,6 +34,7 @@ Thumbs.db
 
 # Portable runtime files are distributed as release assets, never as source.
 /Reaper/
+reaper-tunnel.id
 *.exe
 *.dll
 *.pdb

@@ -59,7 +59,7 @@ internal sealed partial class MainForm : Form
         OfficeReview = officeReview;
         _enableTray = enableTray;
         _closeToTray = closeToTray;
-        Text = OfficeReview ? "ConHub.   /   Главная   ·   DEMO   /   Сервисы отключены" : "ConHub.";
+        Text = OfficeReview ? "ConHub.   /   Reaper   ·   Preview   /   Остальные мосты отключены" : "ConHub.";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1040, 980);
         Size = new Size(1180, 1120);

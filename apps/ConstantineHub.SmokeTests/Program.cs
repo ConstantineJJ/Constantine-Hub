@@ -80,6 +80,20 @@ internal static class Program
                 Console.Error.WriteLine("FAIL: UI regression timed out after 60 seconds.");
                 Environment.Exit(1);
             }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
+            if (args is ["--reaper-link"])
+            {
+                // Explicit local opt-in only. Never invoked by normal or hosted smoke runs.
+                var temp = Reaper.OfficePreview.Isolate();
+                try
+                {
+                    using var review = Reaper.OfficePreview.Create();
+                    review.Show();
+                    Pump();
+                    ReaperOfficeTests.Diagnose(review);
+                    return 0;
+                }
+                finally { temp.Delete(true); }
+            }
             if (args is ["--reaper"])
             {
                 var temp = Reaper.OfficePreview.Isolate();

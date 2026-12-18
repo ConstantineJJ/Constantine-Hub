@@ -116,7 +116,11 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_GET(self):
-        self.reply(405 if self.path == "/mcp" else 404)
+        # tunnel-client treats an empty metadata response as a failed discovery.
+        # Return an explicit 404 for this diagnostic's absent OAuth metadata.
+        if self.path == "/mcp":
+            return self.reply(405)
+        self.reply(404, {"error": "not_found"})
 
     do_DELETE = do_GET
 

@@ -25,6 +25,10 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(gateway.local_check(self.server))
         self.assertEqual(self.lines, [])
         self.assertEqual(gateway.request(self.port, "/mcp")[0], 405)
+        for path in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"):
+            status, body = gateway.request(self.port, path)
+            self.assertEqual(status, 404)
+            self.assertEqual(json.loads(body), {"error": "not_found"})
         self.assertEqual(gateway.request(self.port, "/mcp", '{"jsonrpc":"2.0","method":"notifications/initialized"}', self.token)[0], 202)
         self.assertEqual(self.send("tools/list", {})["result"]["tools"], [gateway.TOOL])
         self.assertEqual(self.lines, ["LIST"])

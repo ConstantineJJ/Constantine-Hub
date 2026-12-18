@@ -16,3 +16,7 @@ Run `python -B -m unittest discover -s adapters/Reapers-office -p test_gateway.p
 ## Legacy private plugin 0.1.0
 
 The existing local stdio package exposes `reaper_probe` only. It cannot reach the gateway or subscribe to [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Keep its identity separate. Check it with `python -I -B adapters/Reapers-office/test_probe.py` and package with `python -I -B adapters/Reapers-office/package.py`.
+
+## Loopback integration test
+
+On Windows set REAPER_TEST_CLIENT to the official installed tunnel-client.exe and run `python -B -m unittest discover -s adapters/Reapers-office -p test_transport.py -v`. The test uses a synthetic control plane and key on loopback. It requires successful polling and discovery, a matching receipt and a healthy readiness check. The explicit nonempty 404 for absent OAuth metadata matters because client 0.0.9 treats an empty reply as a discovery error even when calls are working.

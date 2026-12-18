@@ -1,27 +1,39 @@
 namespace ConstantineHub.Reaper;
 
-// An explicit, local view of the same page. No tray, bridge adapters or updater.
-internal sealed class OfficePreview : Form
+// Use the actual dashboard while preventing any live adapter operations.
+internal static class OfficePreview
 {
-    internal OfficePage Page { get; }
-
-    internal OfficePreview()
+    // Called only by the dedicated preview process, before any adapter is constructed.
+    internal static DirectoryInfo Isolate()
     {
-        Text = "ConHub.   /   Reaper   ·   DEMO";
-        Icon = Core.AppIconProvider.Current;
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.None;
-        int S(int n) => n * DeviceDpi / 96;
-        MinimumSize = new Size(S(560), S(460));
-        ClientSize = new Size(S(820), S(630));
-        Page = new OfficePage(this, () => { });
-        Controls.Add(Page);
+        var dir = Directory.CreateTempSubdirectory("conhub-reaper-review-");
+        Adapters.Blender.BlenderSettingsStore.ConfigPath = Path.Combine(dir.FullName, "blender.json");
+        Adapters.Blender.BlenderSettingsStore.Save(Adapters.Blender.BlenderSettings.Default with { AutoLaunchBlender = false });
+        Environment.SetEnvironmentVariable("CONSTANTINE_GODOT_MCP_CONFIG", Path.Combine(dir.FullName, "godot.json"));
+        Environment.SetEnvironmentVariable("CONSTANTINE_FILES_CONFIG", Path.Combine(dir.FullName, "files.json"));
+        Environment.SetEnvironmentVariable("CONSTANTINE_HELPER_SETTINGS", Path.Combine(dir.FullName, "helper.json"));
+        Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_DIR", dir.FullName);
+        Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_FILE", null);
+        return dir;
     }
 
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    internal static MainForm Create()
     {
-        if (keyData == Keys.Escape) { Page.Dismiss(); return true; }
-        if (keyData == (Keys.Control | Keys.Shift | Keys.F12)) { Page.Disconnect(); return true; }
-        return base.ProcessCmdKey(ref msg, keyData);
+        var preview = new MainForm(enableTray: false, closeToTray: false, officeReview: true);
+        UiPass.Apply(preview);
+        UiAcceptancePass.Apply(preview);
+        DisableServices(preview);
+        return preview;
+    }
+
+    private static void DisableServices(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is OfficePage || child.Name is "HideReaper" or "StopReaper") continue;
+            if (child is Button or ComboBox or CheckBox or LinkLabel) child.Enabled = false;
+            if (child.ContextMenuStrip != null) child.ContextMenuStrip = null;
+            DisableServices(child);
+        }
     }
 }

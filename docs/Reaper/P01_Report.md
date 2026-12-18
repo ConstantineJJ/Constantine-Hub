@@ -4,13 +4,13 @@ Windows development branch based on ConHub 0.8.2 (7a80bff), including the Projec
 
 ## Try it
 
-Run the development build of ConHub and choose **Reaper** beside Home. To look at the same page alongside an existing Hub, use `ConstantineHub.exe --reaper-preview`. This explicit preview skips tray registration, the single-instance handshake, updater and all service adapters. The preview has no external transport. The startup screen is disconnected and the desktop is empty.
+Open Home in the development build. The Office is the first regular dashboard card, above the MCP services. A service recovery notice can take priority. There is no separate tab. To look at the same page alongside an existing Hub, use `ConstantineHub.exe --reaper-preview`. This explicit preview skips tray registration, the single-instance handshake, updater, polling and all service actions. It uses disposable settings and disables service controls. The preview has no external transport. The startup screen is disconnected and the desktop is empty.
 
-1. Choose **Начать демо**. Only this action starts an in-memory simulation. Connect reports the C0 block.
-2. Select **Показать** for a click-through desktop portrait. Select **Тестовый вопрос** and **Ответить** for two local choices. Responses stay inside the page. Closing a question records a separate disposition. Only one question is allowed at a time and it expires after two minutes.
+1. Choose **Начать тест**. Only this action starts an in-memory simulation. **Проверить связь** reports the C0 block.
+2. Select **Показать аватар** for a click-through desktop portrait. Select **Задать тестовый вопрос** and **Ответить** for two local choices. Choose **Оставить** to keep the overlay or **Скрыть аватар** to remove it. Only the local view changes. Closing a question records a separate disposition. Only one question is allowed at a time and it expires after two minutes.
 3. **Esc** hides the portrait and revokes input without removing a valid pending question. **Ctrl+Shift+F12** disconnects while ConHub has focus. No system-wide shortcuts or input hooks are installed. Home preserves state. The navigation and tray also have emergency commands.
 4. DND, FOCUS and PLAYTEST combine. With any restriction or initiative disabled, a pending question uses a quiet summary until the user opens it. Disabling questions invalidates the question. No background messages or sounds are emitted.
-5. Closing the Hub window, Stop Managed, exit, update and Disconnect revoke the local session. Normal minimize preserves it. Reopening from the tray does not reconnect. Disconnect clears history. No project data or model credentials are stored.
+5. Closing the Hub window, Stop Managed, exit, update and Disconnect revoke the local session. Normal minimize preserves it. Reopening from the tray does not reconnect. Disconnect clears history. **Журнал → Сохранить отчёт** explicitly writes technical entries without question text or answer content. No project data or model credentials are stored.
 
 Files is the folder button next to Settings. The existing inbox action is unchanged. Diagnostics is under Settings. No adapter is registered for Reaper.
 
@@ -22,7 +22,7 @@ To roll back, close the preview and use the unchanged 0.8.2 build. No migration 
 
 ## C0 and subsequent work
 
-The live route is **blocked**. The app does not open a port, install a plugin, authorize a user, start a tunnel, subscribe to events or contact a model. After approval, validate the transport for a private MCP in Business. Verify the signed-in user, organization, device, selected Dot context and the trusted origin of the call separately. A session correlation value by itself is insufficient.
+The live route is **blocked**. The app does not open a port, install a plugin, authorize a user, start a tunnel, subscribe to events or contact a model. A private diagnostic and a temporary subscription were authorized within the existing infrastructure. The [local probe](../../adapters/Reapers-office/README.md) runs over stdio. No dedicated remote HTTP route has been verified. Verify the signed-in user, organization, device, selected Dot context and the trusted origin of the call separately. A session correlation value by itself is insufficient.
 
 - Begin with a side-effect-free diagnostic. Compare identical probes from the selected Dot and a second chat of the same owner. Deny missing or unverifiable context before revealing any local state.
 - Only after that proof, expose the bounded `show_dialogue` operation. Verify a temporary subscription in the selected chat and the return of `user.reply` for two distinct choices. Verify the origin of the follow-up call. Check expiry, replay, revocation and cleanup.
@@ -34,6 +34,6 @@ See [MCP Events](https://developers.openai.com/plugins/build/mcp-events) and [to
 
 Build and run `dotnet run --project apps/ConstantineHub.SmokeTests -c Release` on Windows. The tests use fixtures. Set `HUB_UI_EVIDENCE` to a disposable local output directory for screenshots. Do not publish workstation screenshots.
 
-Local run on Windows 11 x64, SDK 10.0.116, Release with installed Desktop Runtime and offline package cache. Build completed with zero warnings and errors. The full suite exited successfully with 484 PASS lines, including 39 Reaper checks. These cover expiry, quiet modes, stale answers, local permissions, tab switching, one visible overlay, close-to-tray revocation, preview disposal and minimum widths. The test run did not install the package, exercise a live Dot or perform real mouse input.
+Local run on Windows 11 x64, SDK 10.0.116, Release with installed Desktop Runtime and offline package cache. Build completed with zero warnings and errors. The full suite exited successfully with 488 PASS lines, including 46 Reaper checks. These cover expiry, quiet modes, stale answers, local permissions, tab switching, one visible overlay, close-to-tray revocation, preview disposal and minimum widths. The test run did not install the package, exercise a live Dot or perform real mouse input.
 
 The desktop overlay is an in-process prototype. A hung UI watchdog, verified client presence, reliable remote delivery, signed subscriptions, production animation, multi-display acceptance and performance measurements are outstanding. Existing isolated P00 measurements do not certify these features in the integrated build.

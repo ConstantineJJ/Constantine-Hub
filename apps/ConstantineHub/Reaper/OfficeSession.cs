@@ -11,18 +11,30 @@ internal sealed class OfficeSession(Func<long> now)
     internal bool Connected => false;
     internal bool Showing { get; private set; }
     internal bool Interactive { get; private set; }
-    internal Attention Restrictions { get; set; }
+    private Attention _restrictions;
+    internal Attention Restrictions
+    {
+        get => _restrictions;
+        set { _restrictions = value; Add("Режим внимания · " + value); }
+    }
     internal bool AllowQuestions { get; private set; } = true;
-    internal bool Initiative { get; set; } = true;
+    private bool _initiative = true;
+    internal bool Initiative
+    {
+        get => _initiative;
+        set { _initiative = value; Add(value ? "Инициатива разрешена" : "Инициатива отключена"); }
+    }
     internal bool CanPrompt => Demo && Initiative && AllowQuestions && Restrictions == Attention.Normal;
     internal Guid? Pending { get; private set; }
     private long _deadline;
+    internal long SecondsLeft => Math.Max(0, _deadline - now() + 999) / 1000;
+    internal string Report() => "ConHub Reaper / DEMO / offline\n" + string.Join("\n", _history);
     private readonly Queue<string> _history = new();
     internal IEnumerable<string> History => _history.Reverse();
 
     private void Add(string entry)
     {
-        if (_history.Count >= 12) _history.Dequeue();
+        if (_history.Count >= 200) _history.Dequeue();
         _history.Enqueue($"{DateTime.Now:HH:mm:ss}     {entry}");
     }
 
@@ -60,6 +72,7 @@ internal sealed class OfficeSession(Func<long> now)
     internal void SetQuestions(bool enabled)
     {
         AllowQuestions = enabled;
+        Add(enabled ? "Вопросы разрешены" : "Вопросы отключены");
         if (!enabled && Pending.HasValue) Finish("Разрешение на вопросы отозвано");
     }
 

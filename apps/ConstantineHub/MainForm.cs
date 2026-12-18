@@ -52,11 +52,14 @@ internal sealed partial class MainForm : Form
     private static readonly Color Warn = Color.FromArgb(232, 188, 104);
     private static readonly Color Muted = Color.FromArgb(170, 174, 184);
 
-    internal MainForm(bool enableTray = false, bool closeToTray = true)
+    internal bool OfficeReview { get; }
+
+    internal MainForm(bool enableTray = false, bool closeToTray = true, bool officeReview = false)
     {
+        OfficeReview = officeReview;
         _enableTray = enableTray;
         _closeToTray = closeToTray;
-        Text = "ConHub.";
+        Text = OfficeReview ? "ConHub.   /   Главная   ·   DEMO   /   Сервисы отключены" : "ConHub.";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1040, 980);
         Size = new Size(1180, 1120);
@@ -82,7 +85,7 @@ internal sealed partial class MainForm : Form
             if (_reconnect is not null) _ = _reconnect.CheckAsync();
             await RefreshStatusAsync();
         };
-        _statusTimer.Start();
+        if (!OfficeReview) _statusTimer.Start();
 
         Resize += (_, _) =>
         {
@@ -108,6 +111,7 @@ internal sealed partial class MainForm : Form
 
         Shown += async (_, _) =>
         {
+            if (OfficeReview) return;
             Log($"ConHub. v{GetDisplayVersion()} started.");
             Log("Local Files MCP, Blender MCP and Godot MCP are managed adapters.");
             Log("Claudius MCP is Claude's own switchable channel; Start All / Stop Managed never change it.");

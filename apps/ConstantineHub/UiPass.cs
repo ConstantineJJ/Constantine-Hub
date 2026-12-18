@@ -76,12 +76,6 @@ internal static class UiPass
             ReshowDelay = 200
         };
 
-        var currentProjectTop = MakeTextLabel("Profile: Local workstation  •  Project: checking…", 10.0F, TextSecondary);
-        currentProjectTop.AutoEllipsis = true;
-        var updateTop = MakeTextLabel("Stable • auto-check enabled", 9.5F, TextSecondary);
-        updateTop.TextAlign = ContentAlignment.MiddleRight;
-        updateTop.AutoEllipsis = true;
-
         var healthRail = MakeTextLabel("Checking services…", 12.5F, TextPrimary, bold: true);
         healthRail.AutoEllipsis = true;
         var healthDetail = MakeTextLabel("Waiting for adapter status", 9.0F, TextSecondary);
@@ -102,8 +96,7 @@ internal static class UiPass
             Margin = Padding.Empty
         };
 
-        var welcome = BuildWelcomeCard(form);
-        dashboardFlow.Controls.Add(welcome);
+        form.AddOfficeCard(dashboardFlow);
 
         // Claude's own channel sits first, above every Jarvis-facing adapter.
         var claudiusHost = BuildAdapterHost(
@@ -156,13 +149,24 @@ internal static class UiPass
             var width = Math.Max(
                 Scale(form, 520),
                 dashboardFlow.ClientSize.Width - dashboardFlow.Padding.Horizontal -
-                (dashboardFlow.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0) - Scale(form, 6));
+                SystemInformation.VerticalScrollBarWidth - Scale(form, 6));
 
-            foreach (Control child in dashboardFlow.Controls)
-                child.Width = width;
+            dashboardFlow.SuspendLayout();
+            try
+            {
+                foreach (Control child in dashboardFlow.Controls)
+                    child.Width = width;
+            }
+            finally { dashboardFlow.ResumeLayout(true); }
         }
 
-        dashboardFlow.SizeChanged += (_, _) => ResizeDashboardChildren();
+        dashboardFlow.ClientSizeChanged += (_, _) => ResizeDashboardChildren();
+        // Recompute WinForms' cached virtual bounds after a resize of the parent shell.
+        form.SizeChanged += (_, _) =>
+        {
+            if (form.IsHandleCreated && !form.IsDisposed)
+                form.BeginInvoke(() => { if (!dashboardFlow.IsDisposed) dashboardFlow.PerformLayout(); });
+        };
         dashboardFlow.ControlAdded += (_, _) => ResizeDashboardChildren();
 
         var localSettingsButton = FindButton(localCard, "Settings");
@@ -170,7 +174,6 @@ internal static class UiPass
             FindButton(globalActions, "Check Updates"), FindButton(globalActions, "Save Log"));
         settingsMenu.Items.Add("Diagnostics", null, (_, _) =>
         {
-            form.ShowHubDashboard();
             setLogExpanded(true);
             dashboardFlow.ScrollControlIntoView(logHost);
             log.Focus();
@@ -179,7 +182,6 @@ internal static class UiPass
             form,
             onHome: () =>
             {
-                form.ShowHubDashboard();
                 setLogExpanded(false);
                 dashboardFlow.AutoScrollPosition = Point.Empty;
             },
@@ -189,8 +191,6 @@ internal static class UiPass
 
         var topBar = BuildTopBar(
             form,
-            currentProjectTop,
-            updateTop,
             button => settingsMenu.Show(button,
                 new Point(button.Width - settingsMenu.PreferredSize.Width, button.Height)));
         FindButton(topBar, "Settings")!.ContextMenuStrip = settingsMenu;
@@ -210,7 +210,6 @@ internal static class UiPass
         shell.Controls.Add(topBar, 1, 0);
         shell.SetColumnSpan(topBar, 2);
         shell.Controls.Add(dashboardFlow, 1, 1);
-        form.RegisterDashboard(shell, dashboardFlow);
         shell.Controls.Add(statusRail, 2, 1);
 
         form.Controls.Add(shell);
@@ -226,14 +225,19 @@ internal static class UiPass
             var projectText = godotValues.Count > 0
                 ? StripStatusBullet(godotValues[0].Text)
                 : "Not configured";
-            currentProjectTop.Text = $"Profile: Local workstation  •  Project: {projectText}";
-            toolTip.SetToolTip(currentProjectTop, projectText);
             if (!projectRail.IsDisposed)
             {
                 projectRail.Text = projectText;
                 toolTip.SetToolTip(projectRail, projectText);
             }
 
+            if (form.OfficeReview)
+            {
+                healthRail.Text = "DEMO";
+                healthDetail.Text = "Мосты отключены";
+                updateRail.Text = "Проверка отключена";
+                return;
+            }
             var connections = form.Connections;
             healthRail.Text = connections.Title;
             healthDetail.Text = connections.Detail;
@@ -248,7 +252,6 @@ internal static class UiPass
             toolTip.SetToolTip(healthDetail, connections.Description);
 
             var updateState = ReadUpdateState(form.UpdateLogTail);
-            updateTop.Text = updateState;
             updateRail.Text = updateState;
             updateRail.ForeColor = updateState.Contains("available", StringComparison.OrdinalIgnoreCase)
                 ? Warn
@@ -361,8 +364,6 @@ internal static class UiPass
 
     private static Control BuildTopBar(
         MainForm form,
-        Label currentProject,
-        Label updateState,
         Action<Control> openSettings)
     {
         var panel = new Panel
@@ -375,43 +376,27 @@ internal static class UiPass
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             Margin = Padding.Empty
         };
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 119)));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 180)));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 64)));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 320)));
-
-        var left = new TableLayoutPanel
+        var host = new Panel { Name = "TopNavigationHost", Dock = DockStyle.Fill, Margin = Padding.Empty };
+        var mascot = new PictureBox
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
-            Margin = Padding.Empty
+            Name = "HubMascot", Dock = DockStyle.Right, Width = Scale(form, 44),
+            SizeMode = PictureBoxSizeMode.Zoom, Image = LoadAsset("WatermelonCatWaving.png")
         };
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-        left.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-        left.Controls.Add(new Panel { Name = "TopNavigationHost", Dock = DockStyle.Fill, Margin = Padding.Empty }, 0, 0);
-        currentProject.Dock = DockStyle.Fill;
-        left.Controls.Add(currentProject, 0, 1);
-        layout.Controls.Add(left, 0, 0);
-
-        var middle = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
-            Margin = Padding.Empty
-        };
-        middle.RowStyles.Add(new RowStyle(SizeType.Percent, 52));
-        middle.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
+        mascot.Disposed += (_, _) => mascot.Image?.Dispose();
+        host.Controls.Add(mascot);
+        layout.Controls.Add(host, 0, 0);
         var version = MakeTextLabel($"v{GetDisplayVersion()}", 10F, TextPrimary, bold: true);
         version.TextAlign = ContentAlignment.MiddleRight;
-        updateState.Dock = DockStyle.Fill;
-        middle.Controls.Add(version, 0, 0);
-        middle.Controls.Add(updateState, 0, 1);
-        layout.Controls.Add(middle, 1, 0);
+        layout.Controls.Add(version, 2, 0);
 
         Button settingsButton = null!;
         settingsButton = MakeActionButton(form, "Settings", primary: false, () => openSettings(settingsButton));
@@ -436,58 +421,10 @@ internal static class UiPass
             actions.Controls.Add(button);
         }
         actions.Controls.Add(form.CreateInboxShortcut());
-        layout.Controls.Add(actions, 2, 0);
+        layout.Controls.Add(actions, 3, 0);
 
         panel.Controls.Add(layout);
         return panel;
-    }
-
-    private static Control BuildWelcomeCard(MainForm form)
-    {
-        var card = new Panel
-        {
-            Height = Scale(form, 96),
-            BackColor = SurfaceRaised,
-            Padding = new Padding(Scale(form, 14)),
-            Margin = new Padding(0, 0, 0, Scale(form, 10))
-        };
-
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Margin = Padding.Empty
-        };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Scale(form, 76)));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-
-        var mascot = new PictureBox
-        {
-            Dock = DockStyle.Fill,
-            SizeMode = PictureBoxSizeMode.Zoom,
-            Margin = new Padding(0, 0, Scale(form, 12), 0),
-            Image = LoadAsset("WatermelonCatWaving.png")
-        };
-        layout.Controls.Add(mascot, 0, 0);
-
-        var copy = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 2,
-            Margin = Padding.Empty
-        };
-        copy.RowStyles.Add(new RowStyle(SizeType.Percent, 54));
-        copy.RowStyles.Add(new RowStyle(SizeType.Percent, 46));
-        copy.Controls.Add(MakeTextLabel("MCP control plane", 16F, TextPrimary, bold: true), 0, 0);
-        copy.Controls.Add(MakeTextLabel(
-            "Quick operational view. Expand a service only when you need its details or controls.",
-            9.5F,
-            TextSecondary), 0, 1);
-        layout.Controls.Add(copy, 1, 0);
-        card.Controls.Add(layout);
-        return card;
     }
 
     private static AdapterCardHost BuildAdapterHost(
@@ -1037,7 +974,7 @@ internal static class UiPass
         };
     }
 
-    private static Image? LoadAsset(string fileName)
+    internal static Image? LoadAsset(string fileName)
     {
         var candidates = new[]
         {

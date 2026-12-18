@@ -26,7 +26,7 @@ internal static class UiAcceptancePass
         shell.ColumnStyles[2].SizeType = SizeType.Absolute;
         shell.ColumnStyles[2].Width = Scale(form, 288);
         shell.RowStyles[0].SizeType = SizeType.Absolute;
-        shell.RowStyles[0].Height = Scale(form, 150);
+        shell.RowStyles[0].Height = Scale(form, 74);
 
         PolishNavigation(form, shell.GetControlFromPosition(0, 0));
         PolishTopBar(shell.GetControlFromPosition(1, 0));

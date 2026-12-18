@@ -12,8 +12,7 @@ internal sealed partial class MainForm
         var home = HelperDescendants<Button>(navigation).First(b => b.Text == "Home");
         var homeHost = HelperDescendants<Panel>(top).First(p => p.Name == "TopNavigationHost");
         home.Parent!.Controls.Remove(home);
-        homeHost.Controls.Add(home); home.Dock = DockStyle.Left; home.Width = S(95); home.Margin = Padding.Empty;
-        AttachOfficeNavigation(homeHost, home);
+        homeHost.Controls.Add(home); home.Dock = DockStyle.Left; home.Width = S(72); home.Margin = Padding.Empty;
         nav.RowStyles[2].Height = 0;
 
         // Reuse the real selector and actions, so project switching keeps its existing validation.
@@ -25,24 +24,22 @@ internal sealed partial class MainForm
         var hint = project.Controls.OfType<Label>().First(l => !ReferenceEquals(l, caption));
         project.Controls.Remove(caption); project.Controls.Remove(picker); project.Controls.Remove(actions);
         project.Controls.Remove(hint); hint.Dispose();
-        project.ColumnCount = 3; project.RowCount = 1; project.ColumnStyles.Clear(); project.RowStyles.Clear();
-        project.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(128)));
+        project.ColumnCount = 2; project.RowCount = 1; project.ColumnStyles.Clear(); project.RowStyles.Clear();
+        caption.Dispose();
+        picker.AccessibleName = "Godot project";
         project.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        project.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(238)));
+        project.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(229)));
         project.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         project.Padding = new Padding(0, S(4), 0, S(4));
-        project.Controls.Add(caption, 0, 0); project.Controls.Add(picker, 1, 0); project.Controls.Add(actions, 2, 0);
-        caption.Font = new Font("Segoe UI Semibold", 9F);
-        caption.TextAlign = ContentAlignment.MiddleLeft;
+        project.Controls.Add(picker, 0, 0);
+        project.Controls.Add(actions, 1, 0);
         picker.Anchor = AnchorStyles.Left | AnchorStyles.Right; picker.Dock = DockStyle.None;
-        actions.Dock = DockStyle.Fill; actions.Padding = Padding.Empty;
+        actions.Dock = DockStyle.Fill; actions.Padding = new Padding(0, S(4), 0, 0);
         oldParent.Controls.Remove(project);
         var topLayout = top.Controls.OfType<TableLayoutPanel>().First();
-        topLayout.RowCount = 2; topLayout.RowStyles.Clear();
-        topLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        topLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, S(46)));
-        topLayout.Controls.Add(project, 0, 1); topLayout.SetColumnSpan(project, 3);
+        topLayout.Controls.Add(project, 1, 0);
         project.Dock = DockStyle.Fill; project.Margin = Padding.Empty;
+        project.Height = S(48);
     }
 }
 

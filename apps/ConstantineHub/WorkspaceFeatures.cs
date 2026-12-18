@@ -83,7 +83,9 @@ internal sealed partial class MainForm
         var oldProject = flow.Controls.Cast<Control>().FirstOrDefault(c => HelperDescendants<Label>(c).Any(l => l.Text == "CURRENT PROJECT"));
         if (oldProject is not null) { flow.Controls.Remove(oldProject); oldProject.Dispose(); }
         void FitRail() { foreach (var control in new[] { services, project }) control.Width = Math.Max(S(180), flow.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4); }
-        flow.SizeChanged += (_, _) => FitRail(); FitRail(); ReloadProjects();
+        flow.SizeChanged += (_, _) => FitRail(); FitRail();
+        if (!OfficeReview) ReloadProjects();
+        else { _projectPicker.Items.Add("DEMO   /   Проект не подключён"); _projectPicker.SelectedIndex = 0; }
 
         _logTimer.Tick += (_, _) =>
         {
@@ -93,7 +95,7 @@ internal sealed partial class MainForm
         };
         _logTimer.Start();
         FormClosed += (_, _) => { _logTimer.Stop(); _logTimer.Dispose(); };
-        AttachAllowlistRecovery();
+        if (!OfficeReview) AttachAllowlistRecovery();
     }
 
     private void ReloadProjects(string? selectedRoot = null)

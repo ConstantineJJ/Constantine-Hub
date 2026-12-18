@@ -11,6 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 import gateway
+from office_events import NAMES
+import base64
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -59,6 +61,12 @@ class TransportTests(unittest.TestCase):
     def test_roundtrip(self):
         messages = []
         server = gateway.start_server(messages.append)
+        office = server.session.office
+        office.enabled = True
+        def verify(url, body, headers, allowed):
+            self.assertTrue(allowed())
+            return 200, json.dumps({"challenge": json.loads(body)["challenge"]}).encode()
+        office.transport = verify
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         control = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
@@ -69,6 +77,7 @@ class TransportTests(unittest.TestCase):
             ("tools/list", {}),
             ("tools/call", {"name": gateway.NAME, "arguments": {}, "_meta": {
                 "openai/session": "test-session", "openai/subject": "test-subject", "openai/organization": "test-org"}}),
+            ("events/list", {}),
         ]
         threading.Thread(target=control.serve_forever, daemon=True).start()
         self.addCleanup(control.server_close)
@@ -86,7 +95,14 @@ class TransportTests(unittest.TestCase):
                     for _ in range(90):
                         time.sleep(0.25)
                         self.assertIsNone(child.poll())
-                        if len(control.replies) < 3 or not health.exists():
+                        if len(control.replies) >= 4 and len(control.script) == 4:
+                            office.control("BIND " + messages[1].split()[1])
+                            self.assertIsNotNone(office.route)
+                            sub = {"name": NAMES[1], "arguments": {"route": office.route},
+                                   "delivery": {"url": "https://chatgpt.com/synthetic", "mode": "webhook",
+                                                "secret": "whsec_" + base64.b64encode(b"x" * 32).decode()}}
+                            control.script.extend([("events/subscribe", sub), ("events/unsubscribe", sub)])
+                        if len(control.replies) < 6 or not health.exists():
                             continue
                         address = health.read_text().strip().rstrip("/")
                         self.assertTrue(address.startswith("http://127.0.0.1:"))
@@ -97,11 +113,15 @@ class TransportTests(unittest.TestCase):
                         if state == "POLL":
                             break
                     self.assertEqual(state, "POLL")
-                    self.assertEqual(len(control.replies), 3)
+                    self.assertEqual(len(control.replies), 6)
                     self.assertEqual(messages[0], "LIST")
                     self.assertRegex(messages[1], r"^CALL [0-9A-F]{8} 111$")
-                    self.assertIn(messages[1].split()[1].encode(), control.replies[-1])
-                    self.assertNotIn(b"test-session", control.replies[-1])
+                    self.assertIn(messages[1].split()[1].encode(), control.replies[2])
+                    self.assertNotIn(b"test-session", control.replies[2])
+                    self.assertIn(b"test.deadline_reached", control.replies[3])
+                    self.assertIn(b"refreshBefore", control.replies[4])
+                    self.assertEqual(messages[-2:], ["SUB 01", "SUB 00"])
+                    self.assertFalse(office.subs)
                 finally:
                     if child.poll() is None:
                         child.terminate()

@@ -28,7 +28,7 @@ internal sealed class OfficeSession(Func<long> now)
     private long _deadline;
     internal long SecondsLeft => Math.Max(0, _deadline - now() + 999) / 1000;
     internal string Report() => "ConHub Reaper / " + (Demo ? "DEMO" : "C0") +
-        " / no chat delivery\n" + string.Join("\n", _history);
+        (Demo ? " / no chat delivery\n" : " / diagnostic events only\n") + string.Join("\n", _history);
     private readonly Queue<string> _history = new();
     internal IEnumerable<string> History => _history.Reverse();
 

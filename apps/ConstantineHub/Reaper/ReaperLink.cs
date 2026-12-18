@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace ConstantineHub.Reaper;
 
-// An explicit diagnostic lease. No access to adapters, replies, files or the avatar.
+// The parent pipe is the only authority for pairing, test choices and revocation.
 internal sealed class ReaperLink : IDisposable
 {
     private Process? _process;
@@ -16,12 +16,41 @@ internal sealed class ReaperLink : IDisposable
     internal bool Polling { get; private set; }
     internal bool Local { get; private set; }
     internal bool ListRequested { get; private set; }
-    private string Progress => Receipt.Length > 0
+    internal bool Paired { get; private set; }
+    internal bool Reply { get; private set; }
+    internal bool Deadline { get; private set; }
+    internal string? Question { get; private set; }
+    private string Progress => Paired ? "Чат привязан на время проверки." : Receipt.Length > 0
         ? "Вызов получен. Сверь код с ответом в чате."
         : ListRequested ? "Список инструментов запрошен. Жду вызова."
         : "Опрос OpenAI успешен. Вызова пока нет.";
 
     internal ReaperLink(Action<string> notify) => _notify = notify;
+
+    internal void Send(string command)
+    {
+        if (_process == null) return;
+        try
+        {
+            _process.StandardInput.WriteLine(command);
+            _process.StandardInput.Flush();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            Dispose();
+            Apply("EXIT");
+        }
+    }
+
+    internal void Flags(OfficeSession session) => Send("FLAGS " +
+        (session.AllowQuestions ? "1" : "0") + (session.Initiative ? "1" : "0") +
+        (session.Restrictions != Attention.Normal ? "1" : "0"));
+
+    internal void Bind(string code)
+    {
+        if (Polling && !Paired && Regex.IsMatch(code, @"\A[0-9A-F]{8}\z")) Send("BIND " + code);
+        else Apply("REJECT");
+    }
 
     internal static string? ReadId(string path)
     {
@@ -108,7 +137,7 @@ internal sealed class ReaperLink : IDisposable
         if (Regex.IsMatch(line, @"\ACALL [0-9A-F]{8} [01]{3}\z"))
         {
             var parts = line.Split(' ');
-            Receipt = "Код вызова " + parts[1] + "  ·  Метаданные " + parts[2] + "  ·  Источник не подтверждён";
+            Receipt = "Код вызова " + parts[1] + "  ·  Метаданные " + parts[2];
             if (Polling) Status = Progress;
             _notify("Получен вызов инструмента. Метаданные " + parts[2] + " (аккаунт, организация, чат)");
             return false;
@@ -118,6 +147,49 @@ internal sealed class ReaperLink : IDisposable
             ListRequested = true;
             if (Polling) Status = Progress;
             _notify("Получен запрос списка инструментов (tools/list)");
+            return false;
+        }
+        if (line == "BOUND") Paired = true;
+        if (line == "CLEAR") Question = null;
+        if (Paired && Regex.IsMatch(line, @"\ASUB [01]{2}\z"))
+        {
+            Reply = line[4] == '1';
+            Deadline = line[5] == '1';
+            if (!Reply) Question = null;
+            line = "SUB";
+        }
+        if (Reply && Regex.IsMatch(line, @"\AQUESTION [a-zA-Z0-9_-]{1,64}\z"))
+        {
+            Question = line[9..];
+            line = "QUESTION";
+        }
+        var update = line switch
+        {
+            "CATALOG" => "Получен запрос каталога MCP Events",
+            "BOUND" => "Чат привязан. Запроси подписки в том же чате.",
+            "REJECT" => "Действие отклонено. Проверь код, срок и разрешения.",
+            "CONFLICT" => "Есть другая привязка. Для смены чата сначала отвяжи её.",
+            "DENIED" => "Запрос отклонён. Источник или маршрут не совпал.",
+            "ROUTEFAIL" => "Подписка отклонена. Проверь чат и фильтр route.",
+            "SUB" => $"Подписки обновлены · ответ {(Reply ? "да" : "нет")} · срок {(Deadline ? "да" : "нет")}",
+            "QUESTION" => "Получен тестовый вопрос. Выбери один вариант.",
+            "CLEAR" => "Тестовый вопрос закрыт",
+            "QUEUED" => "Событие принято для отправки",
+            "CANCELLED" => "Отправка остановлена",
+            "ACCEPTED 0" => "Сервер принял ответ. Жду подтверждения чата.",
+            "ACCEPTED 1" => "Сервер принял сигнал срока. Жду подтверждения чата.",
+            "ACK 0" => "Привязанный чат подтвердил получение ответа",
+            "ACK 1" => "Привязанный чат подтвердил получение сигнала срока",
+            "URLFAIL" => "Адрес доставки не разрешён",
+            "VERIFYFAIL" => "Проверка адреса доставки не пройдена",
+            "SENDFAIL" => "Доставка не подтверждена. Проверь подписку.",
+            "STOREFAIL" => "Не удалось обновить защищённое хранилище Windows",
+            _ => null
+        };
+        if (update != null)
+        {
+            Status = update;
+            _notify(update);
             return false;
         }
         var message = line switch
@@ -140,6 +212,7 @@ internal sealed class ReaperLink : IDisposable
             "TLS" => "Не удалось проверить TLS-соединение с OpenAI",
             "NETWORK" => "Сеть недоступна. Повторяю проверку…",
             "EXPIRED" => "15 минут истекли. Диагностика отключена",
+            "UNLINKED" => "Привязка удалена. Останови наблюдение и в чате.",
             "EXIT" => "Клиент завершился до окончания проверки",
             _ => "Не удалось запустить диагностику Reaper"
         };
@@ -162,6 +235,9 @@ internal sealed class ReaperLink : IDisposable
     public void Dispose()
     {
         Polling = false;
+        Paired = Reply = Deadline = false;
+        Question = null;
+        Receipt = "";
         var process = _process;
         _process = null;
         if (process == null) return;

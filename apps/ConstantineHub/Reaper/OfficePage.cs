@@ -14,6 +14,8 @@ internal sealed class OfficePage : UserControl
     private readonly Label _presence, _question, _journal, _mode, _tip;
     private readonly FlowLayoutPanel _stack, _details;
     private readonly Button _logButton;
+    private readonly TextBox _code;
+    private readonly Button _bind, _unlink, _deadline, _pickA, _pickB, _decline;
     private readonly Label _diagnostics;
     private readonly ReaperLink _link;
     internal bool Checking => _link.Running;
@@ -96,7 +98,7 @@ internal sealed class OfficePage : UserControl
         {
             var check = new CheckBox { Name = name, Text = text, Checked = initial, AutoSize = true,
                 ForeColor = Ink, Margin = new Padding(0, S(4), S(19), S(5)) };
-            check.CheckedChanged += (_, _) => { update(check.Checked); Render(); };
+            check.CheckedChanged += (_, _) => { update(check.Checked); _link.Flags(Session); Render(); };
             parent.Controls.Add(check);
         }
 
@@ -143,10 +145,25 @@ internal sealed class OfficePage : UserControl
             _result = _error = null;
             _expanded = true;
             _link.Start();
+            _link.Flags(Session);
         }, true);
         _logButton = ActionButton(actions, "ReaperLog", "Журнал", () => _expanded = !_expanded);
         _tip = Line(_stack, "", Amber, 9);
         _tip.Margin = new Padding(0, S(4), 0, S(3));
+        var pair = Row(_stack);
+        _code = new TextBox { Name = "ReaperCode", PlaceholderText = "Код из чата", Width = S(119),
+            MaxLength = 8, CharacterCasing = CharacterCasing.Upper, Margin = new Padding(0, S(7), S(8), S(4)) };
+        pair.Controls.Add(_code);
+        _bind = ActionButton(pair, "ReaperPair", "Привязать чат", () =>
+        {
+            _link.Bind(_code.Text.Trim());
+            _code.Clear();
+        }, true);
+        _pickA = ActionButton(pair, "ReaperPickA", "Выбрать A", () => _link.Send("A " + _link.Question), true);
+        _pickB = ActionButton(pair, "ReaperPickB", "Выбрать B", () => _link.Send("B " + _link.Question), true);
+        _decline = ActionButton(pair, "ReaperDecline", "Без ответа", () => _link.Send("CANCEL"));
+        _deadline = ActionButton(pair, "ReaperDeadline", "Тест срока", () => _link.Send("DEADLINE"));
+        _unlink = ActionButton(pair, "ReaperUnlink", "Отвязать", () => _link.Send("UNLINK"));
         var flags = Row(_stack);
         var tips = new ToolTip();
         Disposed += (_, _) => tips.Dispose();
@@ -280,7 +297,7 @@ internal sealed class OfficePage : UserControl
         }
         _expiry.Enabled = pending || Checking;
         _mode.Text = demo ? "DEMO    /    ТОЛЬКО НА ЭТОМ ПК" : "REAPER    /    ДИАГНОСТИКА C0";
-        _presence.Text = (_link.Polling ? "Туннель активен" : "Туннель не подтверждён") + "     •     " + (Session.Showing ? "Аватар виден" : "Аватар скрыт") +
+        _presence.Text = (_link.Polling ? (_link.Paired ? "Чат привязан · тест" : "Туннель активен") : "Туннель не подтверждён") + "     •     " + (Session.Showing ? "Аватар виден" : "Аватар скрыт") +
             "     •     " + (Session.Restrictions == Attention.Normal ? "Обычный режим" : Session.Restrictions.ToString().ToUpperInvariant());
         _demo.Text = demo ? "Завершить тест" : "Тест аватара";
         _demo.Visible = !Session.Interactive && !Checking;
@@ -288,10 +305,19 @@ internal sealed class OfficePage : UserControl
         _connect.Text = Checking ? "Остановить туннель" : "Проверить туннель";
         _diagnostics.Text = demo ? "Демо работает локально." :
             (_link.Local ? "Локальный MCP ответил" : "Локальный MCP пока не проверен") +
-            "   ·   Подписки нет   ·   Доступ к ПК закрыт" +
+            "   ·   Доступ к ПК закрыт" +
+            (_link.Paired ? Environment.NewLine + "user.reply " + (_link.Reply ? "✓" : "—") +
+                "   ·   test.deadline_reached " + (_link.Deadline ? "✓" : "—") : "   ·   Чат не привязан") +
             (_link.Local ? Environment.NewLine + "За эту проверку   ·   tools/list " + (_link.ListRequested ? "получен" : "не поступал") +
                 "   ·   reaper_tunnel_probe " + (_link.Receipt.Length > 0 ? "вызван" : "не вызван") : "") +
-            (_link.Receipt.Length > 0 ? Environment.NewLine + _link.Receipt : "");
+            (_link.Paired && _link.Receipt.Length > 0 ? Environment.NewLine + _link.Receipt : "");
+        _code.Visible = _bind.Visible = Checking && _link.Polling && !_link.Paired;
+        if (!Checking || _link.Paired) _code.Clear();
+        _unlink.Visible = Checking;
+        var ready = Checking && _link.Polling && _link.Paired && Session.Restrictions == Attention.Normal;
+        _deadline.Visible = _link.Deadline;
+        _deadline.Enabled = ready && Session.Initiative;
+        _pickA.Visible = _pickB.Visible = _decline.Visible = ready && _link.Question != null && Session.AllowQuestions;
         _show.Visible = demo && !Session.Showing && !pending;
         _hide.Visible = demo && Session.Showing && !Session.Interactive;
         _request.Visible = demo && !pending && Session.AllowQuestions;
@@ -305,8 +331,10 @@ internal sealed class OfficePage : UserControl
                 "Покажи аватар или сразу задай тестовый вопрос."));
         _tip.Text = pending ? $"Осталось {Session.SecondsLeft} с   ·   Esc скрывает аватар и сохраняет вопрос" :
             demo ? "Ответы остаются на ПК. Esc — скрыть. Ctrl + Shift + F12 — отключить." :
-            Checking && _link.Polling && _link.Receipt.Length == 0 ? "В чате выбери Reaper Link и попроси вызвать reaper_tunnel_probe без аргументов. Тест до 15 минут." :
-            Checking ? "До 15 минут. Сохрани отчёт до остановки. Отправка событий в чат отключена." :
+            Checking && _link.Polling && !_link.Paired ? "Введи receipt из чата Жнеца после reaper_tunnel_probe. Код действует 2 минуты." :
+            Checking && _link.Question != null ? "Тест Жнеца. Какой вариант отправить в привязанный чат? Ответить можно один раз." :
+            Checking && _link.Paired ? "Только тестовые события. «Отвязать» удалит локальные ключи. Останови наблюдение также в чате." :
+            Checking ? "До 15 минут. Сохрани отчёт до остановки." :
             "«Проверить туннель» запустит Reaper MCP на 15 минут. Тест аватара работает локально.";
         _logButton.Text = _expanded ? "Свернуть журнал" : "Журнал";
         _details.Visible = _expanded;

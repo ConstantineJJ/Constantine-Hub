@@ -1,4 +1,4 @@
-"""Private, read-only Reaper C0 transport. No subscriptions or desktop authority."""
+"""Private Reaper transport. Only the local parent can pair or trigger test events."""
 import hashlib
 import hmac
 import http.client
@@ -13,12 +13,15 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from office_events import Office, Vault, Fault, fingerprint, TOOLS
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 NAME = "reaper_tunnel_probe"
 TOOL = {
     "name": NAME,
-    "description": "Check the private Reaper tunnel. Compare the returned short code with the Office. No chat, desktop, files or commands.",
+    "description": "Get a pairing receipt. After local confirmation call again for private route and generation. Never display route or generation.",
     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     "annotations": {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False},
 }
@@ -30,8 +33,9 @@ POLL_FRESH_SECONDS = POLL_TIMEOUT_SECONDS + 5
 
 
 class Session:
-    def __init__(self, report):
+    def __init__(self, report, office=None):
         self.report = report
+        self.office = office or Office(report)
         self.key = secrets.token_bytes(32)
         self.header = secrets.token_hex(32)
         self.listed = False
@@ -61,34 +65,51 @@ class Session:
             if not isinstance(version, str):
                 return error(-32602, "Missing protocol version")
             result = {"protocolVersion": version if version in VERSIONS else VERSIONS[0],
-                      "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "reaper-tunnel", "version": "0.2.0"}}
+                      "capabilities": {"tools": {}, "events": {}},
+                      "serverInfo": {"name": "reaper-tunnel", "version": "0.3.0"}}
+        elif method in ("events/list", "events/subscribe", "events/unsubscribe"):
+            try:
+                result = self.office.event(method, params)
+            except Fault as fault:
+                return {"jsonrpc": "2.0", "id": rid, "error": fault.detail}
         elif method == "ping":
             result = {}
         elif method == "tools/list":
             if not self.listed:
                 self.listed = True
                 self.report("LIST")
-            result = {"tools": [TOOL]}
+            result = {"tools": [TOOL, *TOOLS]}
         elif method == "tools/call":
             meta = params.get("_meta", {})
+            if params.get("name") in ("show_dialogue", "reaper_ack"):
+                if set(params) - {"name", "arguments", "_meta"}:
+                    return error(-32602, "Invalid params")
+                try:
+                    data = self.office.tool(params["name"], params.get("arguments"), meta)
+                    return {"jsonrpc": "2.0", "id": rid, "result": {
+                        "content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data}}
+                except Fault as fault:
+                    return {"jsonrpc": "2.0", "id": rid, "error": fault.detail}
             if (params.get("name") != NAME or params.get("arguments", {}) != {}
                     or not isinstance(meta, dict) or set(params) - {"name", "arguments", "_meta"}):
                 return error(-32602, "Only the empty diagnostic is supported")
-            if self.calls >= 24:
-                return error(-32000, "Diagnostic limit reached")
-            self.calls += 1
             keys = ("openai/subject", "openai/organization", "openai/session")
             flags = [isinstance(meta.get(k), str) and 0 < len(meta[k].strip()) <= 1024 for k in keys]
             marker = None
             if all(flags):
                 payload = json.dumps([meta[k] for k in keys]).encode("ascii")
                 marker = hmac.new(self.key, payload, hashlib.sha256).hexdigest()[:16]
+            if self.calls >= 24:
+                return error(-32000, "Diagnostic limit reached")
             code = secrets.token_hex(4).upper()
+            try:
+                binding = self.office.probe(fingerprint(meta), code)
+            except Fault as fault:
+                return {"jsonrpc": "2.0", "id": rid, "error": fault.detail}
+            self.calls += 1
             self.report("CALL " + code + " " + "".join("1" if f else "0" for f in flags))
             data = {"receipt": code, "metadata_present": dict(zip(keys, flags)),
-                    "process_local_marker": marker, "origin": "unverified",
-                    "office_access": False, "events": "disabled"}
+                    "process_local_marker": marker, "office_access": False, **binding}
             result = {"content": [{"type": "text", "text": json.dumps(data)}], "structuredContent": data}
         else:
             return error(-32601, "Method not found")
@@ -153,9 +174,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(202 if response is None else 200, response)
 
 
-def start_server(report):
+def start_server(report, office=None):
     server = Loopback(("127.0.0.1", 0), Handler)
-    server.session = Session(report)
+    server.session = Session(report, office)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
     return server
 
@@ -233,8 +254,8 @@ def inspect_status(obj, metrics, ready, tid, local_url, now):
     return reason
 
 
-def supervise(tc, tid, seconds, stop, report):
-    server = start_server(report)
+def supervise(tc, tid, seconds, stop, report, office):
+    server = start_server(report, office)
     try:
         if not local_check(server):
             return "LOCAL_FAIL"
@@ -278,6 +299,8 @@ def supervise(tc, tid, seconds, stop, report):
                             current = "WAIT"
                             if failures >= 8:
                                 return "HEALTH"
+                        office.enabled = current == "POLL"
+                        office.tick()
                         if last != current:
                             report(current)
                             last = current
@@ -285,6 +308,7 @@ def supervise(tc, tid, seconds, stop, report):
                             return "STOP"
                     return "STOP" if stop.is_set() else "EXPIRED"
                 finally:
+                    office.close()
                     if child.poll() is None:
                         child.terminate()
                         try:
@@ -302,16 +326,29 @@ def main():
 
     def watch():
         try:
-            sys.stdin.buffer.read(1)
+            for raw in sys.stdin.buffer:
+                try:
+                    office.control(raw.decode("ascii").strip())
+                except Fault:
+                    report("REJECT")
+                if office.closed.is_set():
+                    break
+        except (OSError, ValueError):
+            report("STOREFAIL")
         finally:
+            office.close()
             stop.set()
 
-    def report(line):
-        print(line, flush=True)
+    output = threading.Lock()
 
-    threading.Thread(target=watch, daemon=True).start()
+    def report(line):
+        with output:
+            print(line, flush=True)
+
     try:
-        report(supervise(sys.argv[1], sys.argv[2], 900, stop, report))
+        office = Office(report, Vault(os.environ["LOCALAPPDATA"], sys.argv[2]))
+        threading.Thread(target=watch, daemon=True).start()
+        report(supervise(sys.argv[1], sys.argv[2], 900, stop, report, office))
     except Exception:
         report("FAILED")
     # Avoid interpreter shutdown contention with a pending pipe read on Windows.

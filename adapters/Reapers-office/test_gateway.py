@@ -30,7 +30,7 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(status, 404)
             self.assertEqual(json.loads(body), {"error": "not_found"})
         self.assertEqual(gateway.request(self.port, "/mcp", '{"jsonrpc":"2.0","method":"notifications/initialized"}', self.token)[0], 202)
-        self.assertEqual(self.send("tools/list", {})["result"]["tools"], [gateway.TOOL])
+        self.assertEqual(self.send("tools/list", {})["result"]["tools"], [gateway.TOOL, *gateway.TOOLS])
         self.assertEqual(self.lines, ["LIST"])
 
     def test_boundaries(self):
@@ -68,11 +68,11 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(self.lines[-1].endswith("000"))
 
     def test_refuse_commands(self):
-        for method, params in [("events/subscribe", {}), ("events/list", {}),
+        for method, params in [("events/subscribe", {}),
                                ("tools/call", {"name": "show_dialogue"}),
                                ("tools/call", {"name": gateway.NAME, "arguments": {"dot_id": "untrusted"}})]:
             self.assertIn("error", self.send(method, params))
-        self.assertEqual(self.lines, [])
+        self.assertEqual(self.lines, ["ROUTEFAIL", "DENIED"])
 
     def test_independent_health_evidence(self):
         obj = {"control_plane_tunnel_id": "tid", "mcp_server_url": "target",

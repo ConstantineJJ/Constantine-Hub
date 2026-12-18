@@ -50,7 +50,20 @@ internal static class ReaperOfficeTests
         link.Apply("CALL AB12AB12 000");
         link.Apply("POLL");
         Check(!link.ListRequested && link.Status.Contains("Сверь код"), "cached tool can be called before poll status without a new list");
+        link.Apply("BOUND");
+        link.Apply("SUB 11");
+        link.Apply("QUESTION synthetic_9");
+        Check(link.Paired && link.Deadline && link.Reply && link.Question == "synthetic_9", "bound test has two independent routes");
+        link.Apply("DENIED");
+        Check(link.Question == "synthetic_9" && !state.Report().Contains("synthetic_9"), "rejection does not displace or log the question");
+        link.Apply("SUB 01");
+        Check(link.Question == null && !link.Reply && link.Deadline, "revocation closes the question only");
+        link.Apply("ACCEPTED 1");
+        Check(link.Status.Contains("Жду") && !state.Connected, "HTTP delivery is not an acknowledgement");
+        link.Apply("ACK 1");
+        Check(link.Status.Contains("подтвердил") && !state.Connected, "test acknowledgement never grants desktop access");
         link.Reset();
+        Check(!link.Paired && !link.Reply && !link.Deadline, "disconnect revokes local pairing");
         foreach (bool question in new[] { false, true })
         {
             using var clip = Portrait.Clip(question);

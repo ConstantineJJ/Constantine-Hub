@@ -84,7 +84,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\adapters\Reapers-office\gateway.py" Link="adapters\Reapers-office\gateway.py">
+    <Content Include="..\..\adapters\Reapers-office\gateway.py;..\..\adapters\Reapers-office\office_events.py" Link="adapters\Reapers-office\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

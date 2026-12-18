@@ -423,7 +423,23 @@ internal static class UiPass
         actions.Controls.Add(form.CreateInboxShortcut());
         layout.Controls.Add(actions, 3, 0);
 
+        // Windows can constrain a form below MinimumSize on a small display.
+        // Keep the project name and all commands usable before showing decoration.
+        void FitHeader()
+        {
+            var compact = layout.ClientSize.Width < Scale(form, 920);
+            layout.SuspendLayout();
+            try
+            {
+                mascot.Visible = version.Visible = !compact;
+                layout.ColumnStyles[0].Width = Scale(form, compact ? 72 : 119);
+                layout.ColumnStyles[2].Width = compact ? 0 : Scale(form, 64);
+            }
+            finally { layout.ResumeLayout(true); }
+        }
+        layout.ClientSizeChanged += (_, _) => FitHeader();
         panel.Controls.Add(layout);
+        FitHeader();
         return panel;
     }
 

@@ -44,6 +44,14 @@ internal static class ReaperOfficeTests
         var picker = form.Controls.Find("GodotProjectPicker", true).Single();
         var homeHost = form.Controls.Find("TopNavigationHost", true).Single();
         Check(picker.Visible && picker.Width > 80 && homeHost.Height < form.DeviceDpi, $"header fits {homeHost.Bounds} {picker.Bounds}");
+        var header = homeHost.Parent!;
+        int originalWidth = header.Width;
+        header.Dock = DockStyle.None;
+        header.Width = 768 * form.DeviceDpi / 96;
+        Check(picker.Visible && picker.Width >= form.DeviceDpi && Button("OpenFileInbox").Visible,
+            $"narrow header retains picker and files {picker.Bounds}");
+        header.Width = originalWidth;
+        header.Dock = DockStyle.Fill;
         Capture(form, "home");
         Click("ReaperConnect");
         Click("ReaperLog");

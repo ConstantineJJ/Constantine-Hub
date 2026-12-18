@@ -23,6 +23,10 @@ TOOL = {
     "annotations": {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False},
 }
 LIMIT = 32768
+# Allow a full idle long poll plus transport latency. A local status sample
+# every second must not shorten the independent control-plane request.
+POLL_TIMEOUT_SECONDS = 45
+POLL_FRESH_SECONDS = POLL_TIMEOUT_SECONDS + 5
 
 
 class Session:
@@ -184,7 +188,8 @@ def tunnel_args(tc, tid, server, health):
             "--mcp.extra-headers", "X-Reaper-Local: env:REAPER_LOCAL",
             "--mcp.discovery-extra-headers", "X-Reaper-Local: env:REAPER_LOCAL",
             "--health.listen-addr", "127.0.0.1:0", "--health.url-file", str(health),
-            "--control-plane.poll-timeout", "6s", "--log.format", "json", "--log.level", "warn"]
+            "--control-plane.poll-timeout", f"{POLL_TIMEOUT_SECONDS}s",
+            "--log.format", "json", "--log.level", "warn"]
 
 
 def child_env(server):
@@ -219,9 +224,13 @@ def inspect_status(obj, metrics, ready, tid, local_url, now):
         return "PROBE"
     # A running child or /healthz alone is not proof of an accepted cloud poll.
     match = re.search(rb"^commands_poll_last_successful_timestamp_seconds(?:\{[^}]*\})?\s+([0-9.eE+-]+)", metrics, re.M)
-    if ready == 200 and match and 0 <= now - float(match[1]) <= 35:
+    if ready == 200 and match and float(match[1]) > 0 and 0 <= now - float(match[1]) <= POLL_FRESH_SECONDS:
         return "POLL"
-    return classify(obj.get("tunnel_metadata_error", ""))
+    reason = classify(obj.get("tunnel_metadata_error", ""))
+    if reason == "WAIT" and re.search(
+            rb'^commands_poll_errors_total\{[^}]*error_kind="timeout"[^}]*\}\s+[1-9]', metrics, re.M):
+        return "NETWORK"
+    return reason
 
 
 def supervise(tc, tid, seconds, stop, report):

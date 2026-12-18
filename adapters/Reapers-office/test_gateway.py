@@ -83,7 +83,13 @@ class GatewayTests(unittest.TestCase):
                                           ready, tid, target, at)
         self.assertEqual(status(), "POLL")
         self.assertEqual(status(503), "WAIT")
-        self.assertEqual(status(at=135), "WAIT")
+        self.assertEqual(status(at=140), "POLL")
+        self.assertEqual(status(at=149), "WAIT")
+        timeout = (b'commands_poll_last_successful_timestamp_seconds 0\n'
+                   b'commands_poll_errors_total{error_kind="timeout",otel_scope_name="controlplane"} 8\n')
+        self.assertEqual(gateway.inspect_status(obj, timeout, 200, "tid", "target", 10), "NETWORK")
+        recovered = timeout.replace(b"seconds 0", b"seconds 95")
+        self.assertEqual(gateway.inspect_status(obj, recovered, 200, "tid", "target", 100), "POLL")
         self.assertEqual(status(tid="other"), "MISMATCH")
         self.assertEqual(status(target="other"), "MISMATCH")
         obj["tunnel_metadata_error"] = "connectex: access forbidden"

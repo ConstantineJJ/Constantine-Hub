@@ -31,7 +31,8 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if "/poll" not in self.path:
             return self.send_json({"id": self.server.tid, "name": "local fixture"})
-        time.sleep(0.25)
+        # A six-second client timeout used to discard a healthy, idle first poll.
+        time.sleep(8 if self.server.sent == 0 else 0.25)
         commands = []
         with self.server.lock:
             i = self.server.sent
@@ -82,7 +83,7 @@ class TransportTests(unittest.TestCase):
                                   stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW) as child:
                 try:
                     state = None
-                    for _ in range(60):
+                    for _ in range(90):
                         time.sleep(0.25)
                         self.assertIsNone(child.poll())
                         if len(control.replies) < 3 or not health.exists():

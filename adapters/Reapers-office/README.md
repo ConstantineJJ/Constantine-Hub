@@ -19,4 +19,6 @@ The existing local stdio package exposes `reaper_probe` only. It cannot reach th
 
 ## Loopback integration test
 
-On Windows set REAPER_TEST_CLIENT to the official installed tunnel-client.exe and run `python -B -m unittest discover -s adapters/Reapers-office -p test_transport.py -v`. The test uses a synthetic control plane and key on loopback. It requires successful polling and discovery, a matching receipt and a healthy readiness check. The explicit nonempty 404 for absent OAuth metadata matters because client 0.0.9 treats an empty reply as a discovery error even when calls are working.
+The client has 45 seconds for an idle control-plane long poll. The dashboard checks local health once per second and accepts a successful poll for up to 50 seconds. A healthy local endpoint and a zero success timestamp do not prove cloud connectivity. Check the poll timeout counter if a fresh success never arrives. Restart just the Reaper diagnostic after changing the gateway file.
+
+On Windows set REAPER_TEST_CLIENT to the official installed tunnel-client.exe and run `python -B -m unittest discover -s adapters/Reapers-office -p test_transport.py -v`. The test uses a synthetic control plane and key on loopback. It delays the initial poll for eight seconds and requires successful polling and discovery, a matching receipt and a healthy readiness check. The explicit nonempty 404 for absent OAuth metadata matters because client 0.0.9 treats an empty reply as a discovery error even when calls are working.

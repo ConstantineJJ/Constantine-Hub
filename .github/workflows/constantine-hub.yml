@@ -15,7 +15,6 @@ on:
       - 'apps/ConstantineHub.SmokeTests/**'
       - 'adapters/godot-mcp/**'
       - 'adapters/mcp-helper/**'
-      - 'adapters/nvidia-app/**'
       - 'adapters/claudius-channel/**'
       - '.github/workflows/constantine-hub.yml'
       - 'global.json'
@@ -26,7 +25,6 @@ on:
       - 'apps/ConstantineHub.SmokeTests/**'
       - 'adapters/godot-mcp/**'
       - 'adapters/mcp-helper/**'
-      - 'adapters/nvidia-app/**'
       - 'adapters/claudius-channel/**'
       - '.github/workflows/constantine-hub.yml'
       - 'global.json'
@@ -160,19 +158,6 @@ jobs:
           Expand-Archive artifacts/previous-071.zip artifacts/previous-071
           dotnet run --project apps/ConstantineHub.SmokeTests -c Release -- --adapter-upgrade artifacts/previous-071 artifacts/ConstantineHub-win-x64 "${{ env.ADAPTER_CHECK_PYTHON }}"
           if ($LASTEXITCODE -ne 0) { throw 'v0.7.1 adapter upgrade/rollback fixture failed.' }
-
-      - name: Verify the six Jensen animation layers
-        shell: pwsh
-        run: |
-          $names = @('Jensen_Connected.png', 'Jensen_Disconnected.png', 'Jensen_Dollar.png', 'Jensen_RaysRing.png', 'Jensen_RaysBurst.png', 'Jensen_Sparkle.png')
-          $source = 'apps/ConstantineHub/Assets/JensenAnimation'
-          $published = 'artifacts/ConstantineHub-win-x64/Assets/JensenAnimation'
-          if (@(Get-ChildItem -LiteralPath $published -File).Count -ne 6) { throw 'Expected exactly six published animation layers.' }
-          foreach ($name in $names) {
-            if (-not (Test-Path -LiteralPath "$published/$name")) { throw "Missing animation PNG: $name" }
-            if ((Get-FileHash -LiteralPath "$source/$name").Hash -ne (Get-FileHash -LiteralPath "$published/$name").Hash) { throw "Animation PNG differs from source: $name" }
-          }
-          if (Get-ChildItem artifacts/ConstantineHub-win-x64 -Recurse -File -Filter 'Jensen with rays.png') { throw 'Legacy Jensen artwork must not be published.' }
 
       - name: Real v0.2.9 and v0.3.1 upgrade and recovery fixtures
         timeout-minutes: 4

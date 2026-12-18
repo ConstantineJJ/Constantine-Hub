@@ -43,7 +43,7 @@ internal static class UiAcceptancePass
         form.PerformLayout();
         form.AttachHelperPanel();
         form.AttachWorkspaceFeatures();
-        form.AttachV054Features();
+        form.AttachWorkspaceHeader();
     }
 
     private static void PolishNavigation(MainForm form, Control? navigation)

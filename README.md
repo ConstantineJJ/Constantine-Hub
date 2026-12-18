@@ -2,7 +2,7 @@
 
 # ConHub.
 
-A Windows control panel for **Claudius MCP, Local Files MCP, Blender MCP, Godot MCP, NVIDIA App MCP and MCP Helper**.
+A Windows control panel for **Claudius MCP, Local Files MCP, Blender MCP, Godot MCP and MCP Helper**.
 Manage local connections, inspect their health and keep Hub updated from GitHub Releases.
 
 [Download the latest stable release](https://github.com/ConstantineJJ/Constantine-Hub/releases/latest)
@@ -29,7 +29,6 @@ The response size guard is distributed separately with [Tools_C 4.5.2](https://g
 | Local Files MCP | Scoped local filesystem access and connection settings |
 | Blender MCP | Blender bridge/tunnel status, lifecycle and canonical Skills checks |
 | Godot MCP | Project/plugin setup, editor/runtime bridge status and connection lifecycle |
-| NVIDIA App MCP | Loopback MCP discovery, owned tunnel lifecycle and diagnostics in Utility |
 | MCP Helper | Independent C# navigation, semantic references, impact and rename preview |
 
 Connections started outside Hub remain **externally managed**. Hub does not take
@@ -123,20 +122,6 @@ Only verified inactive legacy entries from the exact installation path are eligi
 for explicit, individually confirmed removal, with a typed-value backup and a fresh
 ownership check. Unknown historical paths stay preview-only. Other applications,
 current identity, promotion preferences and whole system caches are never reset.
-
-### NVIDIA App MCP
-
-The Utility card uses the six transparent PNG layers in `Assets/JensenAnimation`.
-Its happy face and effects require both the local MCP handshake and a ready tunnel;
-a starting tunnel shows a sad face with a gentle pulse, and a stopped or failed
-connection fades back to the sad face. Dollars turn around fixed normalized eye
-anchors (left counterclockwise, right clockwise), with independent rays, bursts
-and sparkles. The 30 FPS frame timer pauses when hidden, minimized or disconnected;
-it performs no connection polling. It reports the actual local
-`nvidia-app` MCP handshake and tools/list separately from tunnel readiness. Local
-HTTP stays on `127.0.0.1`; ConHub. does not launch or stop NVIDIA's external service.
-Configure the existing dedicated `constantine-nvidia` tunnel profile to enable
-agent access. [Setup and verification](adapters/nvidia-app/README.md).
 
 ### Installing updates
 

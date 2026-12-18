@@ -73,7 +73,6 @@ internal sealed partial class MainForm : Form
         _localFiles.LogLine += LogFromAnyThread;
         _blender.LogLine += LogFromAnyThread;
         _godot.LogLine += LogFromAnyThread;
-        _nvidia.LogLine += LogFromAnyThread;
         _helper.LogLine += LogFromAnyThread;
         _claudius.LogLine += LogFromAnyThread;
         _statusTimer.Tick += async (_, _) =>
@@ -127,7 +126,6 @@ internal sealed partial class MainForm : Form
             _localFiles.Dispose();
             _blender.Dispose();
             _godot.Dispose();
-            _nvidia.Dispose();
             _helper.LogLine -= LogFromAnyThread;
             _helper.Dispose();
             _claudius.LogLine -= LogFromAnyThread;
@@ -512,7 +510,6 @@ internal sealed partial class MainForm : Form
                     : godot.RuntimeBridgeIssue ?? "Runtime bridge unavailable; the game may be stopped.");
             SetState(_godotTunnel, godot.TunnelStatus.State, godot.TunnelStatus.Summary);
             UpdateTunnelActions(_godot.Id, godot.TunnelStatus.State);
-            await RefreshNvidiaAsync();
             await RefreshHelperAsync();
             await RefreshClaudiusAsync();
             SetStatus(_godotSkills, godot.SkillsOk, godot.SkillsSummary);
@@ -521,7 +518,6 @@ internal sealed partial class MainForm : Form
                 new("Local Files", local.State, SetupIssue: summary.ConfigValid ? null : summary.Message),
                 new("Blender", blender.TunnelStatus.State, blender.BridgeConnected,
                     blender.Skills.Success ? null : blender.Skills.Message),
-                new("NVIDIA App", _latestNvidia?.TunnelStatus.State ?? AdapterState.NotConfigured, _latestNvidia?.HttpAvailable),
                 new("Godot editor", godot.TunnelStatus.State, godot.EditorBridgeConnected,
                     !godot.Configured ? godot.Plugin.Message :
                     !godot.Plugin.Installed || !godot.Plugin.Enabled ? godot.Plugin.Message :
@@ -547,7 +543,6 @@ internal sealed partial class MainForm : Form
         await RunAdapterActionQuietAsync("Start Local Files", _localFiles.StartAsync);
         await RunAdapterActionQuietAsync("Start Blender MCP", _blender.StartAsync);
         await RunAdapterActionQuietAsync("Start Godot MCP", _godot.StartAsync);
-        await StartNvidiaIfConfiguredAsync();
         if (HelperInGlobalActions()) await RunAdapterActionQuietAsync("Start MCP Helper", _helper.StartAsync);
         await RefreshStatusAsync();
     }
@@ -557,7 +552,6 @@ internal sealed partial class MainForm : Form
         Log("Stop Hub-Owned requested. External/adopted tunnels will be left untouched.");
         if (HelperInGlobalActions()) await RunAdapterActionQuietAsync("Stop MCP Helper", _helper.StopAsync);
         await RunAdapterActionQuietAsync("Stop Godot MCP", _godot.StopAsync);
-        await RunAdapterActionQuietAsync("Stop NVIDIA App MCP", _nvidia.StopAsync);
         await RunAdapterActionQuietAsync("Stop Blender MCP", _blender.StopAsync);
         await RunAdapterActionQuietAsync("Stop Local Files", _localFiles.StopAsync);
         await RefreshStatusAsync();

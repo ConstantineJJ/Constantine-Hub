@@ -59,22 +59,6 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        if (args is ["--jensen-animation"])
-        {
-            JensenAnimationTests.Run();
-            JensenAnimationTests.Rendering();
-            return 0;
-        }
-        if (args is ["--nvidia-live"])
-        {
-            NvidiaUiTests.Live().GetAwaiter().GetResult();
-            return 0;
-        }
-        if (args is ["--nvidia-managed", var nvidiaTunnelId])
-        {
-            NvidiaManagedTests.RunAsync(nvidiaTunnelId).GetAwaiter().GetResult();
-            return 0;
-        }
         if (args is ["--replay-logs", var firstLog, var secondLog])
         {
             LogReplayDiagnostics.Run([firstLog, secondLog]);
@@ -89,7 +73,6 @@ internal static class Program
             }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
             TestConnections();
             ReconnectTests.Run();
-            JensenAnimationTests.Run();
             GodotRecoveryTests.Run();
             TrayIdentityTests.Run();
             TestUpdater();
@@ -122,8 +105,7 @@ internal static class Program
             Console.WriteLine("Showing UI");
             form.Show();
             Pump();
-            NvidiaUiTests.Run(form);
-            JensenAnimationTests.Rendering();
+            WorkspaceHeaderTests.Run(form);
             GodotRecoveryTests.Ui(form);
             WorkspaceFeaturesTests.WindowBehavior(form);
             WorkspaceFeaturesTests.PreviewExit();
@@ -144,7 +126,7 @@ internal static class Program
             form.Size = originalSize;
             Pump();
 
-            var starts = Descendants<Button>(form).Where(b => b.Text == "Start" && !b.Name.StartsWith("nvidia-")).ToArray();
+            var starts = Descendants<Button>(form).Where(b => b.Text == "Start").ToArray();
             var legacy = starts.Where(b => b.Tag is EventHandler).ToArray();
             var headers = starts.Where(b => b.Tag is null).ToArray();
             Check(legacy.Length == 4 && headers.Length == 4, "four adapter Start actions including Claudius");
@@ -167,7 +149,7 @@ internal static class Program
                 Pump();
             }
             HelperUiTests.Run(form);
-            foreach (var action in Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-") && !b.Name.StartsWith("nvidia-")))
+            foreach (var action in Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-")))
             {
                 var calls = 0;
                 action.Tag = new EventHandler((_, _) => calls++);
@@ -178,7 +160,7 @@ internal static class Program
             foreach (var id in new[] { "local-files", "blender", "godot" })
                 form.UpdateTunnelActions(id, AdapterState.External);
             var protectedActions = Descendants<Button>(form).Where(b => b.Text is "Stop" or "Restart" && !b.Name.StartsWith("rail-") &&
-                !b.Name.StartsWith("nvidia-") && !b.Name.StartsWith("claudius-")).ToArray();
+                !b.Name.StartsWith("claudius-")).ToArray();
             Check(protectedActions.Length == 6 && protectedActions.All(b => !b.Enabled), "external tunnels disable Stop/Restart in all adapter cards");
             Check(Descendants<Button>(form).Where(b => b.Name is "claudius-stop" or "claudius-restart").Count(b => b.Enabled) == 2,
                 "Claudius channel controls stay independent of external Jarvis tunnels");

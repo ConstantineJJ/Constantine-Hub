@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 - 2026-12-18 - Local Files and dashboard
+
+- Local Files detects a Codex or Hub conflict on the health port and lets Windows assign a free loopback port. Status checks verify the tunnel process, address, ID, command and MCP readiness. The next launch uses the configured port again when available.
+- Removed the NVIDIA App MCP adapter, controls, status checks, startup hooks and animation from ConHub. The updater backs up and retires matching bundled artwork. External software, user-modified images and tunnel profiles are preserved.
+- Added occupied-port lifecycle and endpoint substitution tests. Isolated the UI smoke test's Blender settings.
+
 ## 0.8.1 — 2026-12-15 — Blender MCP recovery
 
 - ConHub replaces its own Blender tunnel after the current process reports a terminal stdio MCP exit, even if the wrapper still responds to health checks. Recovery skips application startup and never replays a tool call.

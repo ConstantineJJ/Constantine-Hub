@@ -121,7 +121,7 @@ $env:CONTROL_PLANE_API_KEY = "YOUR_RUNTIME_KEY"
 & $tc run --profile constantine-files --mcp.max-concurrent-requests 1
 ```
 
-`8081` is reserved for Local Files so the existing Blender tunnel can keep `8080`.
+The example uses `8081` for Local Files and `8080` for Blender. If Codex already holds the configured port, ConHub 0.8.2 uses a temporary loopback listener for Local Files. Use the actual address from the ConHub log in the checks below. For manual launches, pass `--health.listen-addr 127.0.0.1:0` and check the address printed by tunnel-client.
 
 ConHub 0.6.2 and later adds the concurrency option automatically to its own
 Local Files tunnel launches. Keep it on manual launches too: the affected

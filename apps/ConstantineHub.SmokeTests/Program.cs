@@ -1,6 +1,7 @@
 using ConstantineHub;
 using System.Diagnostics;
 using ConstantineHub.Adapters.Godot;
+using ConstantineHub.Adapters.Blender;
 using ConstantineHub.Core;
 using Tomlyn;
 using Tomlyn.Model;
@@ -20,6 +21,14 @@ internal static class Program
             return TunnelLifecycleTests.Serve(profile);
         if (args is ["run", "--profile", var serializedProfile, "--mcp.max-concurrent-requests", "1"])
             return TunnelLifecycleTests.Serve(serializedProfile);
+        if (args is ["run", "--profile", "constantine-files", "--mcp.max-concurrent-requests", "1",
+            "--health.listen-addr", "127.0.0.1:0", "--health.url-file", var healthFile])
+            return TunnelLifecycleTests.Serve("constantine-files", healthFile);
+        if (args is ["--files-tunnel"])
+        {
+            LocalFilesTunnelTests.Run();
+            return 0;
+        }
         if (args is ["run", ..])
         {
             Console.Error.WriteLine("Unsupported fixture tunnel arguments.");
@@ -85,6 +94,8 @@ internal static class Program
             Directory.CreateDirectory(fixture);
             File.WriteAllText(Path.Combine(fixture, "project.godot"), "[application]\nconfig/name=\"Hub smoke tests\"\n");
             Environment.SetEnvironmentVariable("CONSTANTINE_GODOT_MCP_CONFIG", Path.Combine(fixture, "godot.json"));
+            BlenderSettingsStore.ConfigPath = Path.Combine(fixture, "blender.json");
+            BlenderSettingsStore.Save(BlenderSettings.Default with { AutoLaunchBlender = false });
             Environment.SetEnvironmentVariable("CONSTANTINE_FILES_CONFIG", Path.Combine(fixture, "files.json"));
             Environment.SetEnvironmentVariable("CONSTANTINE_HELPER_SETTINGS", Path.Combine(fixture, "helper.json"));
             Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_DIR", fixture);

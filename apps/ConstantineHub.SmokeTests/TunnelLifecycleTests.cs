@@ -10,11 +10,17 @@ namespace ConstantineHub.SmokeTests;
 
 internal static class TunnelLifecycleTests
 {
-    internal static int Serve(string name)
+    internal static int Serve(string name, string? healthFile = null)
     {
         var profile = TunnelProfile.Load(name);
-        var listener = new TcpListener(IPAddress.Loopback, profile.HealthPort);
+        var listener = new TcpListener(IPAddress.Loopback, healthFile is null ? profile.HealthPort : 0);
         listener.Start();
+        if (healthFile is not null)
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            profile = profile with { HealthPort = port, ListenAddress = $"127.0.0.1:{port}" };
+            File.WriteAllText(healthFile, $"http://{profile.ListenAddress}\n");
+        }
         File.AppendAllText(profile.ProfilePath + ".launches.jsonl", JsonSerializer.Serialize(new
         {
             pid = Environment.ProcessId,

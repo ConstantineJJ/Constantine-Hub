@@ -9,6 +9,7 @@ internal enum TunnelRuntimeState
     RunningExpected,
     McpUnavailable,
     Occupied,
+    ForeignListener,
     InvalidProfile
 }
 
@@ -19,7 +20,7 @@ internal sealed record TunnelRuntimeStatus(
 
 internal static class TunnelRuntimeProbe
 {
-    private static readonly HttpClient Http = new(new HttpClientHandler { UseProxy = false })
+    private static readonly HttpClient Http = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(1.5)
     };
@@ -39,6 +40,11 @@ internal static class TunnelRuntimeProbe
             return new(TunnelRuntimeState.InvalidProfile, ex.Message);
         }
 
+        return await ProbeAsync(profile, cancellationToken);
+    }
+
+    internal static async Task<TunnelRuntimeStatus> ProbeAsync(TunnelProfile profile, CancellationToken cancellationToken)
+    {
         var listening = await PortProbe.CanConnectAsync("127.0.0.1", profile.HealthPort, 500, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (!listening)

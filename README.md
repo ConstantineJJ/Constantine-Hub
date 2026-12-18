@@ -7,6 +7,10 @@ Manage local connections, inspect their health and keep Hub updated from GitHub 
 
 [Download the latest stable release](https://github.com/ConstantineJJ/Constantine-Hub/releases/latest)
 
+## Local Files health port
+
+ConHub 0.8.2 checks the Windows owner of the configured loopback port. If Codex or the Hub itself already holds it, Start asks tunnel-client to bind a temporary loopback port. The log shows the selected address. Doctor can run during the conflict. The YAML profile, tunnel ID, MCP command and file permissions stay unchanged. Unknown listeners and external tunnels retain their existing protections.
+
 ## Blender MCP recovery
 
 Starting with 0.8.1, the status timer restarts a Hub-owned Blender tunnel when its current wrapper reports that the stdio MCP command exited. It leaves Blender and external tunnels alone. Recovery is limited to three attempts in five minutes, at least 15 seconds apart. If failures persist, check the tunnel log and use the manual controls. Inspect the scene before repeating an interrupted operation.

@@ -208,11 +208,11 @@ jobs:
           if-no-files-found: error
 
       - name: Publish explicitly approved stable release
-        # The approved 0.8.1 transition only. Subsequent releases require manual dispatch.
+        # The approved 0.8.2 transition only. Subsequent releases require manual dispatch.
         if: >-
           github.ref == 'refs/heads/main' &&
           ((github.event_name == 'workflow_dispatch' && inputs.publish_stable) ||
-           (github.event_name == 'push' && github.event.before == '5556348f0b7ce24c892f63b79b693c3a74db7ca9' && env.HUB_VERSION == '0.8.1'))
+           (github.event_name == 'push' && github.event.before == '222c21370f039addf02bccb1c08641f2e503a75a' && env.HUB_VERSION == '0.8.2'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

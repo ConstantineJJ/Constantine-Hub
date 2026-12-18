@@ -39,7 +39,7 @@ internal static class LocalFilesTunnelTests
             var yaml = $"tunnel_id: smoke_files\ncommand: existing-files-launcher.cmd\nlisten_addr: 127.0.0.1:{port}\n";
             File.WriteAllText(profilePath, yaml);
             using var adapter = new LocalFilesAdapter();
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
 
             adapter.StartAsync(deadline.Token).GetAwaiter().GetResult();
             var firstPid = CheckLaunch(adapter, profilePath, 1, "Start");
@@ -65,6 +65,57 @@ internal static class LocalFilesTunnelTests
             adapter.StopAsync(deadline.Token).GetAwaiter().GetResult();
             Check(adapter.GetStatusAsync(deadline.Token).GetAwaiter().GetResult().State == AdapterState.Stopped,
                 "Local Files Stop releases the isolated tunnel");
+            // Keep a foreign loopback listener bound for the whole fallback lifecycle.
+            using var busy = new TcpListener(IPAddress.Loopback, 0);
+            busy.Start();
+            var busyPort = ((IPEndPoint)busy.LocalEndpoint).Port;
+            yaml = yaml.Replace($":{port}", $":{busyPort}");
+            File.WriteAllText(profilePath, yaml);
+            Check(HealthListener.Owner(busyPort) == Environment.ProcessId, "Windows reports the listener PID");
+            var url = Path.Combine(fixture, "bad.url");
+            foreach (var invalid in new[] { "https://127.0.0.1:80", "http://localhost:80", "http://127.0.0.1:99999",
+                "http://127.0.0.1:80/other", "http://127.0.0.1:80@other", "http://0.0.0.0:1234" })
+            {
+                File.WriteAllText(url, invalid);
+                Check(HealthListener.ReadPort(url) == 0, "reject untrusted health URL " + invalid);
+            }
+
+            string CheckDynamic(int count)
+            {
+                var launches = File.ReadAllLines(profilePath + ".launches.jsonl");
+                Check(launches.Length == count, "fallback creates one tunnel per launch");
+                using var record = JsonDocument.Parse(launches[^1]);
+                var file = record.RootElement.GetProperty("arguments")[8].GetString()!;
+                var actual = HealthListener.ReadPort(file);
+                var state = adapter.GetStatusAsync().GetAwaiter().GetResult();
+                Check(state.State == AdapterState.Running && actual != busyPort &&
+                    state.Details?["Health"] == $"127.0.0.1:{actual}" &&
+                    HealthListener.Owner(actual) == record.RootElement.GetProperty("pid").GetInt32(),
+                    "fallback verifies loopback, child PID and real tunnel status");
+                return file;
+            }
+            adapter.StartAsync(deadline.Token).GetAwaiter().GetResult();
+            var firstFile = CheckDynamic(4);
+            adapter.StartAsync(deadline.Token).GetAwaiter().GetResult();
+            Check(CheckDynamic(4) == firstFile, "Start retains the running fallback");
+            var savedUrl = File.ReadAllText(firstFile);
+            File.WriteAllText(firstFile, $"http://127.0.0.1:{busyPort}");
+            Check(adapter.GetStatusAsync().GetAwaiter().GetResult().State == AdapterState.Degraded,
+                "a substituted endpoint with another PID is never adopted");
+            File.WriteAllText(firstFile, savedUrl);
+            adapter.RestartAsync(deadline.Token).GetAwaiter().GetResult();
+            var secondFile = CheckDynamic(5);
+            Check(!File.Exists(firstFile), "Restart discards the previous endpoint");
+            File.WriteAllText(deadPath, "");
+            adapter.StartAsync(deadline.Token).GetAwaiter().GetResult();
+            var thirdFile = CheckDynamic(6);
+            adapter.StopAsync(deadline.Token).GetAwaiter().GetResult();
+            Check(!File.Exists(secondFile) && !File.Exists(thirdFile) && !busy.Pending() &&
+                HealthListener.Owner(busyPort) == Environment.ProcessId, "recovery and Stop leave the other listener untouched");
+            busy.Stop();
+            adapter.StartAsync(deadline.Token).GetAwaiter().GetResult();
+            CheckLaunch(adapter, profilePath, 7, "return to profile port");
+            adapter.StopAsync(deadline.Token).GetAwaiter().GetResult();
             Check(File.ReadAllText(profilePath) == yaml && File.ReadAllText(configPath) == config,
                 "Local Files launch policy preserves the existing profile target and allowlist");
         }

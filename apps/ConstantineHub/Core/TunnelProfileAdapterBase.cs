@@ -51,9 +51,15 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
         Log(message);
     }
 
+    protected virtual Task<TunnelRuntimeStatus> ProbeTunnelAsync(CancellationToken token)
+        => TunnelRuntimeProbe.ProbeAsync(ProfileName, token);
+
+    protected virtual bool UsesTemporaryListener => false;
+    protected virtual IReadOnlyList<string> LaunchArguments(TunnelRuntimeStatus initial) => TunnelRunArguments;
+
     private async Task<TunnelRuntimeStatus> ProbeRuntimeAsync(CancellationToken token)
     {
-        var runtime = await TunnelRuntimeProbe.ProbeAsync(ProfileName, token);
+        var runtime = await ProbeTunnelAsync(token);
         return runtime.State == TunnelRuntimeState.RunningExpected && _ownedTunnel.IsRunning && Volatile.Read(ref _stdioExited) != 0
             ? runtime with { State = TunnelRuntimeState.McpUnavailable,
                 Message = "Tunnel is running, but its current stdio MCP command reported exit. Restart the tunnel to restore MCP calls." }
@@ -82,6 +88,8 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
         {
             TunnelRuntimeState.InvalidProfile => new(
                 Id, DisplayName, AdapterState.NotConfigured, runtime.Message, details),
+            TunnelRuntimeState.ForeignListener => new(
+                Id, DisplayName, AdapterState.Stopped, runtime.Message, details),
             TunnelRuntimeState.Stopped when _ownedTunnel.IsRunning => new(
                 Id, DisplayName, AdapterState.Starting, "Owned tunnel process is starting.", details),
             TunnelRuntimeState.Stopped => new(
@@ -158,8 +166,14 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
                 ?? throw new FileNotFoundException(
                     "tunnel-client.exe was not found. Set CONSTANTINE_TUNNEL_CLIENT or install it in the known local path.");
 
+            if (initial.State == TunnelRuntimeState.McpUnavailable && UsesTemporaryListener)
+            {
+                initial = await ProbeRuntimeAsync(cancellationToken);
+                if (initial.State is not (TunnelRuntimeState.Stopped or TunnelRuntimeState.ForeignListener))
+                    throw new InvalidOperationException(initial.Message);
+            }
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_ownedTunnel.Start(executable, TunnelRunArguments))
+            if (!_ownedTunnel.Start(executable, LaunchArguments(initial)))
                 throw new InvalidOperationException("tunnel-client process could not be started.");
         }
 
@@ -172,7 +186,7 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
             last = await ProbeRuntimeAsync(cancellationToken);
             if (last.State == TunnelRuntimeState.RunningExpected)
             {
-                Log("Tunnel reached ready state.");
+                Log(UsesTemporaryListener ? $"Tunnel reached ready state on {last.Profile?.ListenAddress}." : "Tunnel reached ready state.");
                 return;
             }
 
@@ -212,7 +226,7 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
             await StopAsync(cancellationToken);
         else
         {
-            var current = await TunnelRuntimeProbe.ProbeAsync(ProfileName, cancellationToken);
+            var current = await ProbeTunnelAsync(cancellationToken);
             if (current.State is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable)
                 throw new ExternalTunnelControlException(DisplayName);
         }
@@ -225,13 +239,14 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
         var executable = ExecutableLocator.FindTunnelClient()
             ?? throw new FileNotFoundException("tunnel-client.exe was not found.");
 
-        var current = await TunnelRuntimeProbe.ProbeAsync(ProfileName, cancellationToken);
+        var current = await ProbeTunnelAsync(cancellationToken);
         var arguments = new List<string> { "doctor", "--profile", ProfileName, "--explain" };
-        if (current.State is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable)
+        if (current.State is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable or TunnelRuntimeState.ForeignListener)
             arguments.AddRange(["--health.listen-addr", "127.0.0.1:0"]);
 
         var result = await ProcessCapture.RunAsync(executable, arguments, cancellationToken);
-        return $"Exit code: {result.ExitCode}{Environment.NewLine}{result.Output}";
+        var note = current.State == TunnelRuntimeState.ForeignListener ? current.Message + Environment.NewLine : "";
+        return $"{note}Exit code: {result.ExitCode}{Environment.NewLine}{result.Output}";
     }
 
     protected virtual Task<IReadOnlyDictionary<string, string>> GetAdditionalDetailsAsync(
@@ -239,7 +254,7 @@ internal abstract class TunnelProfileAdapterBase : IHubAdapter, IDisposable
         => Task.FromResult<IReadOnlyDictionary<string, string>>(
             new Dictionary<string, string>());
 
-    public void Dispose() => _ownedTunnel.Dispose();
+    public virtual void Dispose() => _ownedTunnel.Dispose();
 }
 
 internal sealed class StdioRecoveryBudget

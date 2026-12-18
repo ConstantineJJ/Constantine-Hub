@@ -289,6 +289,8 @@ internal sealed class OfficePage : UserControl
         _diagnostics.Text = demo ? "Демо работает локально." :
             (_link.Local ? "Локальный MCP ответил" : "Локальный MCP пока не проверен") +
             "   ·   Подписки нет   ·   Доступ к ПК закрыт" +
+            (_link.Local ? Environment.NewLine + "За эту проверку   ·   tools/list " + (_link.ListRequested ? "получен" : "не поступал") +
+                "   ·   reaper_tunnel_probe " + (_link.Receipt.Length > 0 ? "вызван" : "не вызван") : "") +
             (_link.Receipt.Length > 0 ? Environment.NewLine + _link.Receipt : "");
         _show.Visible = demo && !Session.Showing && !pending;
         _hide.Visible = demo && Session.Showing && !Session.Interactive;
@@ -303,7 +305,8 @@ internal sealed class OfficePage : UserControl
                 "Покажи аватар или сразу задай тестовый вопрос."));
         _tip.Text = pending ? $"Осталось {Session.SecondsLeft} с   ·   Esc скрывает аватар и сохраняет вопрос" :
             demo ? "Ответы остаются на ПК. Esc — скрыть. Ctrl + Shift + F12 — отключить." :
-            Checking ? "До 15 минут. Сохрани отчёт до остановки. Ответы в чат отключены." :
+            Checking && _link.Polling && _link.Receipt.Length == 0 ? "В чате выбери Reaper Link и попроси вызвать reaper_tunnel_probe без аргументов. Тест до 15 минут." :
+            Checking ? "До 15 минут. Сохрани отчёт до остановки. Отправка событий в чат отключена." :
             "«Проверить туннель» запустит Reaper MCP на 15 минут. Тест аватара работает локально.";
         _logButton.Text = _expanded ? "Свернуть журнал" : "Журнал";
         _details.Visible = _expanded;

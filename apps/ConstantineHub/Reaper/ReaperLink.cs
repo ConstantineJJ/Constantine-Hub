@@ -15,6 +15,11 @@ internal sealed class ReaperLink : IDisposable
     internal string Receipt { get; private set; } = "";
     internal bool Polling { get; private set; }
     internal bool Local { get; private set; }
+    internal bool ListRequested { get; private set; }
+    private string Progress => Receipt.Length > 0
+        ? "Вызов получен. Сверь код с ответом в чате."
+        : ListRequested ? "Список инструментов запрошен. Жду вызова."
+        : "Опрос OpenAI успешен. Вызова пока нет.";
 
     internal ReaperLink(Action<string> notify) => _notify = notify;
 
@@ -104,10 +109,17 @@ internal sealed class ReaperLink : IDisposable
         {
             var parts = line.Split(' ');
             Receipt = "Код вызова " + parts[1] + "  ·  Метаданные " + parts[2] + "  ·  Источник не подтверждён";
+            if (Polling) Status = Progress;
             _notify("Получен вызов инструмента. Метаданные " + parts[2] + " (аккаунт, организация, чат)");
             return false;
         }
-        if (line == "LIST") { _notify("Получен запрос списка инструментов"); return false; }
+        if (line == "LIST")
+        {
+            ListRequested = true;
+            if (Polling) Status = Progress;
+            _notify("Получен запрос списка инструментов (tools/list)");
+            return false;
+        }
         var message = line switch
         {
             "CONFIG" => "Нет корректного reaper-tunnel.id рядом с ConHub",
@@ -118,7 +130,7 @@ internal sealed class ReaperLink : IDisposable
             "KEY" => "Не настроен ключ клиента туннеля",
             "LOCAL_FAIL" => "Не отвечает локальный Reaper MCP",
             "WAIT" => "Ожидаю успешный опрос OpenAI…",
-            "POLL" => "Туннель работает. Доступен reaper_tunnel_probe",
+            "POLL" => Progress,
             "PROBE" => "Клиент не смог проверить локальный MCP",
             "HEALTH" => "Клиент туннеля не отвечает на проверку состояния",
             "MISMATCH" => "Не совпали туннель или адрес MCP. Проверка остановлена",
@@ -142,6 +154,7 @@ internal sealed class ReaperLink : IDisposable
     {
         Dispose();
         Local = false;
+        ListRequested = false;
         Receipt = "";
         Status = "Проверка не запускалась";
     }

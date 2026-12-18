@@ -2,7 +2,9 @@
 
 ## HTTP gateway 0.2.0
 
-Preview 03 on Windows runs `gateway.py` with isolated Python 3.10–3.14 and the installed OpenAI tunnel client. Use an existing tunnel, with the intended workspace and organization selected. No public listener or installation step is required.
+Preview 04 on Windows runs `gateway.py` with isolated Python 3.10–3.14 and the installed OpenAI tunnel client. Use an existing tunnel, with the intended workspace and organization selected. No public listener or installation step is required.
+
+The Office shows polling, the first `tools/list` request and a valid `tools/call` separately. Polling does not prove installation. A list request does not prove that the client accepted the response. A client with a cached schema may call the tool without listing it again. When a private Reaper Link card already exists, try selecting it with @ in a fresh chat in the same workspace while the tunnel is active. The server list shows server names. Neither probe is a standalone server. Export the log after the attempt and before stopping the test.
 
 1. Put the tunnel ID alone in `reaper-tunnel.id` beside ConstantineHub.exe on the local workstation. This untracked file is intentionally absent from releases. Never put a credential in it.
 2. Use the existing runtime key through REAPER_CONTROL_PLANE_API_KEY or CONTROL_PLANE_API_KEY. The optional CONSTANTINE_TUNNEL_CLIENT override must be an absolute local path to the official client. The default executable is under the user's chatgpt-blender-mcp directory. No other adapter's profile is read.

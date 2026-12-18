@@ -34,12 +34,23 @@ internal static class ReaperOfficeTests
         link.Apply("LOCAL");
         Check(link.Local && !link.Polling, "local MCP does not assert cloud access");
         link.Apply("POLL");
+        Check(link.Polling && !link.ListRequested && link.Status.Contains("Вызова пока нет") && !link.Status.Contains("Доступен"), "polling does not assert tool discovery");
+        link.Apply("LIST");
+        Check(link.ListRequested && link.Status.Contains("Жду вызова") && link.Receipt == "", "list request is not a call");
         link.Apply("CALL 12AB45CD 101");
+        link.Apply("LIST");
+        link.Apply("POLL");
+        Check(link.Status.Contains("Сверь код") && !state.Connected, "repeated discovery cannot erase a call or authenticate it");
         Check(link.Polling && link.Receipt.Contains("12AB45CD") && !state.Report().Contains("12AB45CD"), "diagnostic receipt stays out of logs");
         link.Apply("BLOCKED");
         Check(!link.Polling && !state.Connected && state.Report().Contains("443"), "network denied loses readiness");
         link.Reset();
         Check(!link.Local && link.Receipt == "", "receipt cleared at lease end");
+        Check(!link.ListRequested, "new lease clears discovery");
+        link.Apply("CALL AB12AB12 000");
+        link.Apply("POLL");
+        Check(!link.ListRequested && link.Status.Contains("Сверь код"), "cached tool can be called before poll status without a new list");
+        link.Reset();
         foreach (bool question in new[] { false, true })
         {
             using var clip = Portrait.Clip(question);

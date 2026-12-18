@@ -80,6 +80,34 @@ internal static class Program
                 Console.Error.WriteLine("FAIL: UI regression timed out after 60 seconds.");
                 Environment.Exit(1);
             }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
+            if (args is ["--reaper-link"])
+            {
+                // Explicit local opt-in only. Never invoked by normal or hosted smoke runs.
+                var temp = Reaper.OfficePreview.Isolate();
+                try
+                {
+                    using var review = Reaper.OfficePreview.Create();
+                    review.Show();
+                    Pump();
+                    ReaperOfficeTests.Diagnose(review);
+                    return 0;
+                }
+                finally { temp.Delete(true); }
+            }
+            if (args is ["--reaper"])
+            {
+                var temp = Reaper.OfficePreview.Isolate();
+                using var review = new MainForm(officeReview: true);
+                UiPass.Apply(review);
+                UiAcceptancePass.Apply(review);
+                review.Show();
+                Pump();
+                WorkspaceHeaderTests.Run(review);
+                ReaperOfficeTests.Run(review);
+                review.RequestExit();
+                temp.Delete(true);
+                return 0;
+            }
             TestConnections();
             ReconnectTests.Run();
             GodotRecoveryTests.Run();
@@ -117,6 +145,7 @@ internal static class Program
             form.Show();
             Pump();
             WorkspaceHeaderTests.Run(form);
+            ReaperOfficeTests.Run(form);
             GodotRecoveryTests.Ui(form);
             WorkspaceFeaturesTests.WindowBehavior(form);
             WorkspaceFeaturesTests.PreviewExit();

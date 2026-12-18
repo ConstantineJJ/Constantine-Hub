@@ -1,0 +1,27 @@
+# Reaper diagnostics · Preview 05
+
+## HTTP gateway 0.3.0
+
+See the [Russian operator guide](Preview-05-RU.md). This is a private 15-minute pairing and signed webhook test. The stable Hub, the avatar and project bridges receive no new authority.
+
+1. Put the tunnel ID alone in `reaper-tunnel.id` beside ConstantineHub.exe on the local workstation. This untracked file is intentionally absent from releases. Never put a credential in it.
+2. Use the existing runtime key through REAPER_CONTROL_PLANE_API_KEY or CONTROL_PLANE_API_KEY. The optional CONSTANTINE_TUNNEL_CLIENT override must be an absolute local path to the official client. The default executable is under the user's chatgpt-blender-mcp directory. No other adapter's profile is read.
+3. Launch `ConstantineHub.exe --reaper-preview`. Select **Проверить туннель**. The gateway binds only to an ephemeral IPv4 loopback port and uses a random local header injected by the tunnel client. The separate health listener also uses an ephemeral loopback port. The UI checks the tunnel ID, target URL, probe, readiness and recency of polling. The gateway provides no per-user OAuth endpoint. A missing OAuth metadata URL is expected for this restricted diagnostic.
+4. With the gateway polling, rescan the existing private Reaper Link in the correct Business workspace. Check the [MCP Events lifecycle](https://developers.openai.com/plugins/build/mcp-events). The app should discover three tools and two events. Do not publish it to the workspace for this test.
+5. The local operator enters a receipt from the intended Dot, valid for 120 seconds. It references an individual pending call, never the latest caller. The server requires the subject, organization and conversation metadata on all paired tool calls. The tunnel and the local random header are the trust boundary for this experiment. [Conversation metadata](https://developers.openai.com/plugins/reference) is a correlation signal. It does not attest a Dot or authorize production actions. Failure to distinguish a caller blocks production.
+6. A second paired probe returns a private route for the subscription filter and a distinct per-process generation for the synthetic question. Never paste either into chat text, files or reports. Treat the route as a bearer capability. Event methods may lack tool metadata. If any identity fields exist they must all match. Without them possession of the filter authorizes only the two synthetic subscriptions. No callback replacement while active. This cannot prove the identity of a subscriber with a leaked capability. Unlink on any mismatch.
+7. Only HTTPS port 443 under chatgpt.com and openai.com is accepted. Public numeric destination addresses are checked at each connection. No redirects. A signed challenge and short verification cache precede subscription activation. Successful webhook receipt is distinct from a later matching reaper_ack from the bound session. The diagnostic does not infer a read or a displayed frame. No real task or question text is transmitted.
+8. Test controls include a single fixed A/B question and one manual deadline signal per ten seconds. An answer is valid for 90 seconds. Limits per run include 24 probes, 16 questions, 32 events and three POST attempts per event. No replay. A lost session cancels pending effects. Save a report before stopping.
+9. Only finite subscriptions are stored using Windows user DPAPI under %LOCALAPPDATA%/ConstantineHub/Reaper-C0. The stored owner is a digest. After restart the same operator must pair again and the client must refresh its subscription before delivery. Stopping is different from unlinking. Unlink removes the local record, but monitoring must also be stopped in the subscribed chat. No inbound messages, payloads, callback URLs, credentials or identity values are written to the report.
+
+Run all gateway tests with `python -B -m unittest discover -s adapters/Reapers-office -p "test_*.py" -v`. The real tunnel path is operator initiated only. The integration fixture simulates the cloud and callback locally, including event discovery, subscription and cancellation.
+
+## Legacy private plugin 0.1.0
+
+The existing local stdio package exposes `reaper_probe` only. It cannot reach the gateway or subscribe to [MCP Events](https://developers.openai.com/plugins/build/mcp-events). Keep its identity separate. Check it with `python -I -B adapters/Reapers-office/test_probe.py` and package with `python -I -B adapters/Reapers-office/package.py`.
+
+## Loopback integration test
+
+The client has 45 seconds for an idle control-plane long poll. The dashboard checks local health once per second and accepts a successful poll for up to 50 seconds. A healthy local endpoint and a zero success timestamp do not prove cloud connectivity. Check the poll timeout counter if a fresh success never arrives. Restart just the Reaper diagnostic after changing the gateway file.
+
+On Windows set REAPER_TEST_CLIENT to the official installed tunnel-client.exe and run `python -B -m unittest discover -s adapters/Reapers-office -p test_transport.py -v`. The test uses a synthetic control plane and key on loopback. It delays the initial poll for eight seconds and requires successful polling and discovery, a matching receipt and a healthy readiness check. The explicit nonempty 404 for absent OAuth metadata matters because client 0.0.9 treats an empty reply as a discovery error even when calls are working.

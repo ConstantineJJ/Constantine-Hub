@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reaper-mcp",
+  "version": "0.1.0",
+  "description": "Локальная диагностика контекста MCP для Кабинета Жнеца в ConHub. Проверяет наличие метаданных без доступа к переписке и рабочему столу.",
+  "author": {
+    "name": "Golden Avangard Studio"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Reaper MCP",
+        "shortDescription": "Диагностика Кабинета Жнеца",
+        "longDescription": "Проверяет наличие метаданных вызова. Требует локального клиента с поддержкой stdio и Python 3. Сравнение действует в пределах одного процесса. Управление Кабинетом и отправка событий отключены.",
+        "developerName": "Golden Avangard Studio",
+        "category": "Productivity",
+        "logo": "./assets/reaper.png",
+        "composerIcon": "./assets/reaper.png",
+        "defaultPrompt": "Проверь доступность контекста вызова Reaper MCP."
+      }
+    }
+  }
+}

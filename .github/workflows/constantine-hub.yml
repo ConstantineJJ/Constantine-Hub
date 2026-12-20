@@ -94,6 +94,9 @@ jobs:
       - name: Claudius channel gateway regressions
         run: python -m unittest discover -s adapters/claudius-channel/tests -p "test_*.py" -v
 
+      - name: Reaper pairing and signed events (offline)
+        run: python -B -m unittest discover -s adapters/Reapers-office -p "test_*.py" -v
+
       - name: Audit resolved runtime dependencies
         shell: pwsh
         run: |

@@ -83,13 +83,9 @@ internal sealed partial class MainForm
         var oldProject = flow.Controls.Cast<Control>().FirstOrDefault(c => HelperDescendants<Label>(c).Any(l => l.Text == "CURRENT PROJECT"));
         if (oldProject is not null) { flow.Controls.Remove(oldProject); oldProject.Dispose(); }
         void FitRail() { foreach (var control in new[] { services, project }) control.Width = Math.Max(S(180), flow.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4); }
-        flow.SizeChanged += (_, _) => FitRail(); FitRail(); ReloadProjects();
-
-        var navigation = shell.GetControlFromPosition(0, 0)!;
-        var nav = HelperDescendants<TableLayoutPanel>(navigation).First(p => p.RowCount >= 8 && p.ColumnCount == 1);
-        var files = MakeButton("Files / Файлы", async (_, _) => await OpenFileInboxAsync());
-        files.Name = "OpenFileInbox"; files.Dock = DockStyle.Fill; files.Height = S(42); files.Font = new Font("Segoe UI", 10F);
-        nav.Controls.Add(files, 0, 4); nav.RowStyles[4].Height = S(48);
+        flow.SizeChanged += (_, _) => FitRail(); FitRail();
+        if (!OfficeReview) ReloadProjects();
+        else { _projectPicker.Items.Add("DEMO   /   Проект не подключён"); _projectPicker.SelectedIndex = 0; }
 
         _logTimer.Tick += (_, _) =>
         {
@@ -99,7 +95,7 @@ internal sealed partial class MainForm
         };
         _logTimer.Start();
         FormClosed += (_, _) => { _logTimer.Stop(); _logTimer.Dispose(); };
-        AttachAllowlistRecovery();
+        if (!OfficeReview) AttachAllowlistRecovery();
     }
 
     private void ReloadProjects(string? selectedRoot = null)

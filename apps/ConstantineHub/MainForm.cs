@@ -52,11 +52,14 @@ internal sealed partial class MainForm : Form
     private static readonly Color Warn = Color.FromArgb(232, 188, 104);
     private static readonly Color Muted = Color.FromArgb(170, 174, 184);
 
-    internal MainForm(bool enableTray = false, bool closeToTray = true)
+    internal bool OfficeReview { get; }
+
+    internal MainForm(bool enableTray = false, bool closeToTray = true, bool officeReview = false)
     {
+        OfficeReview = officeReview;
         _enableTray = enableTray;
         _closeToTray = closeToTray;
-        Text = "ConHub.";
+        Text = OfficeReview ? "ConHub.   /   Reaper   ·   Preview   /   Остальные мосты отключены" : "ConHub.";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1040, 980);
         Size = new Size(1180, 1120);
@@ -82,7 +85,7 @@ internal sealed partial class MainForm : Form
             if (_reconnect is not null) _ = _reconnect.CheckAsync();
             await RefreshStatusAsync();
         };
-        _statusTimer.Start();
+        if (!OfficeReview) _statusTimer.Start();
 
         Resize += (_, _) =>
         {
@@ -98,6 +101,7 @@ internal sealed partial class MainForm : Form
         Disposed += (_, _) => { _trayIcon.ContextMenuStrip?.Dispose(); _trayIcon.Dispose(); _reconnect?.Dispose(); };
         FormClosing += (_, e) =>
         {
+            StopOffice();
             if (!_exitRequested && _closeToTray && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
@@ -107,6 +111,7 @@ internal sealed partial class MainForm : Form
 
         Shown += async (_, _) =>
         {
+            if (OfficeReview) return;
             Log($"ConHub. v{GetDisplayVersion()} started.");
             Log("Local Files MCP, Blender MCP and Godot MCP are managed adapters.");
             Log("Claudius MCP is Claude's own switchable channel; Start All / Stop Managed never change it.");
@@ -401,6 +406,8 @@ internal sealed partial class MainForm : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Start All", null, async (_, _) => await StartAllAsync());
         menu.Items.Add("Stop Hub-Owned", null, async (_, _) => await StopAllOwnedAsync());
+        menu.Items.Add("Hide Reaper", null, (_, _) => HideBody());
+        menu.Items.Add("Disconnect Reaper", null, (_, _) => StopOffice());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => RequestExit());
 
@@ -549,6 +556,7 @@ internal sealed partial class MainForm : Form
 
     private async Task StopAllOwnedAsync()
     {
+        StopOffice();
         Log("Stop Hub-Owned requested. External/adopted tunnels will be left untouched.");
         if (HelperInGlobalActions()) await RunAdapterActionQuietAsync("Stop MCP Helper", _helper.StopAsync);
         await RunAdapterActionQuietAsync("Stop Godot MCP", _godot.StopAsync);
@@ -758,6 +766,7 @@ internal sealed partial class MainForm : Form
             if (answer != DialogResult.Yes)
                 return;
 
+            StopOffice();
             Log("Downloading and verifying update package…");
             await _updates.StageAndLaunchAsync(update, current);
             Log("Updater started. ConHub. will now exit and restart.");

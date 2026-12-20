@@ -17,6 +17,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="Assets\file_transfer_3.png;Assets\reaper_avatar_5.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </None>
     <None Update="Assets\RCicon.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -79,6 +84,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\..\adapters\Reapers-office\gateway.py;..\..\adapters\Reapers-office\office_events.py" Link="adapters\Reapers-office\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
     <Content Include="..\..\adapters\claudius-channel\**\*"
              Exclude="..\..\adapters\claudius-channel\**\__pycache__\**\*;..\..\adapters\claudius-channel\**\*.pyc"
              Link="adapters\claudius-channel\%(RecursiveDir)%(Filename)%(Extension)">

@@ -21,9 +21,23 @@ internal static class Program
             return TunnelLifecycleTests.Serve(profile);
         if (args is ["run", "--profile", var serializedProfile, "--mcp.max-concurrent-requests", "1"])
             return TunnelLifecycleTests.Serve(serializedProfile);
-        if (args is ["run", "--profile", "constantine-files", "--mcp.max-concurrent-requests", "1",
+        if (args is ["run", "--profile", var dynamicProfile, "--mcp.max-concurrent-requests", "1",
             "--health.listen-addr", "127.0.0.1:0", "--health.url-file", var healthFile])
-            return TunnelLifecycleTests.Serve("constantine-files", healthFile);
+            return TunnelLifecycleTests.Serve(dynamicProfile, healthFile);
+        if (args is ["run", "--profile", var plainProfile,
+            "--health.listen-addr", "127.0.0.1:0", "--health.url-file", var plainFile])
+            return TunnelLifecycleTests.Serve(plainProfile, plainFile);
+        if (args is ["doctor", "--profile", var doctorProfile, "--explain", "--health.listen-addr", "127.0.0.1:0"])
+        {
+            Console.WriteLine("Isolated doctor " + doctorProfile);
+            return 0;
+        }
+        if (args is ["doctor", ..]) return 2;
+        if (args is ["--bridge-conflicts"])
+        {
+            BridgeConflictTests.Run().GetAwaiter().GetResult();
+            return 0;
+        }
         if (args is ["--files-tunnel"])
         {
             LocalFilesTunnelTests.Run();

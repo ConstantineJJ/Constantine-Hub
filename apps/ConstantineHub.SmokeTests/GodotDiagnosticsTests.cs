@@ -28,11 +28,11 @@ internal static class GodotDiagnosticsTests
         var pending = GodotBridgeProbe.ProbeAsync("127.0.0.1", port, Path.GetTempPath());
         using var client = await listener.AcceptTcpClientAsync();
         var timeout = await pending;
-        Check(!timeout.Connected && timeout.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase),
+        Check(!timeout.Connected && timeout.ListenerPresent && timeout.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase),
             "runtime listener with no response is diagnosed as timeout");
         listener.Stop();
         var refused = await GodotBridgeProbe.ProbeAsync("127.0.0.1", port, Path.GetTempPath());
-        Check(!refused.Connected && (refused.Message.Contains("ConnectionRefused") || refused.Message.Contains("timed out connecting")),
+        Check(!refused.Connected && !refused.ListenerPresent && (refused.Message.Contains("ConnectionRefused") || refused.Message.Contains("timed out connecting")),
             "missing runtime listener is distinct from a nonresponding listener");
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();

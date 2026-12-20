@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
-namespace ConstantineHub.Adapters.LocalFiles;
+namespace ConstantineHub.Core;
 
 internal static class HealthListener
 {
@@ -10,7 +10,7 @@ internal static class HealthListener
     // Only skip the HTTP probe for identified, unrelated listeners.
     internal static string? KnownConflict(int port)
     {
-        if (Owner(port) is not int pid) return null;
+        if (Owner(port, includeWildcard: true) is not int pid) return null;
         try
         {
             using var process = Process.GetProcessById(pid);
@@ -41,7 +41,7 @@ internal static class HealthListener
     private static extern uint GetExtendedTcpTable([Out] byte[]? table, ref int size,
         bool order, int family, int tableClass, int reserved);
 
-    internal static int? Owner(int port)
+    internal static int? Owner(int port, bool includeWildcard = false)
     {
         // IPv4 TCP_TABLE_OWNER_PID_LISTENER. Each MIB_TCPROW_OWNER_PID has six DWORDs.
         const int ipv4 = 2, listeners = 3, rowSize = 24;
@@ -62,7 +62,8 @@ internal static class HealthListener
             for (var i = 0; i < count; i++)
             {
                 var offset = 4 + i * rowSize;
-                if (BitConverter.ToUInt32(table, offset + 4) != 0x0100007f ||
+                var address = BitConverter.ToUInt32(table, offset + 4);
+                if ((address != 0x0100007f && !(includeWildcard && address == 0)) ||
                     System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(table.AsSpan(offset + 8)) != port)
                     continue;
                 if (owner.HasValue) return null;

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using ConstantineHub.Core;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -117,7 +119,8 @@ internal static class GodotProjectTests
         File.WriteAllText(profile, $"tunnel_id: {settings.TunnelId}\ncommand: {command}\nlisten_addr: {address}\n");
         Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_DIR", fixture);
         Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_FILE", null);
-        using var cancellation = new CancellationTokenSource();
+        using var process = new Process();
+        var started = false;
         try
         {
             // With a missing profile no service is running; selection only changes settings.
@@ -129,40 +132,31 @@ internal static class GodotProjectTests
                 "switching a stopped adapter saves selected project and preserves bridge and knowledge settings");
 
             GodotSettingsStore.Save(settings);
-            var serve = Task.Run(async () =>
+            // The Hub process itself is a known non-tunnel listener. Model another
+            // launcher's tunnel with a separate process, including the missing PID case.
+            server.Stop();
+            File.WriteAllText(profile + ".fault", "missing-pid");
+            process.StartInfo = new ProcessStartInfo(Environment.ProcessPath!)
             {
-                try
-                {
-                    while (!cancellation.IsCancellationRequested)
-                    {
-                        using var client = await server.AcceptTcpClientAsync(cancellation.Token);
-                        await using var stream = client.GetStream();
-                        using var reader = new StreamReader(stream, leaveOpen: true);
-                        var request = await reader.ReadLineAsync(cancellation.Token);
-                        if (request is null) continue;
-                        var body = request.Contains("/api/status") ? JsonSerializer.Serialize(new
-                        {
-                            control_plane_tunnel_id = settings.TunnelId, health_listen_addr = address,
-                            channels = new[] { new { name = "main", details = new[] { new { key = "command", value = command } } } }
-                        }) : "{}";
-                        await stream.WriteAsync(Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
-                            Encoding.UTF8.GetByteCount(body) + "\r\nConnection: close\r\n\r\n" + body), cancellation.Token);
-                    }
-                }
-                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-            });
+                UseShellExecute = false, CreateNoWindow = true,
+                ArgumentList = { "run", "--profile", settings.TunnelProfile }
+            };
+            started = process.Start();
+            Check(started && SpinWait.SpinUntil(() =>
+                TunnelRuntimeProbe.ProbeAsync(settings.TunnelProfile).GetAwaiter().GetResult().State
+                    is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable,
+                TimeSpan.FromSeconds(6)), "independent project tunnel is listening");
             using (var external = new GodotAdapter())
             {
                 try { external.SelectProjectAsync(first).GetAwaiter().GetResult(); throw new Exception("External project switch was accepted"); }
                 catch (InvalidOperationException ex) when (ex.Message.Contains("outside Hub")) { }
                 Check(GodotSettingsStore.Load() == settings, "external running tunnel blocks selection before active configuration changes");
             }
-            cancellation.Cancel();
-            serve.GetAwaiter().GetResult();
+            Check(!process.HasExited, "project selection leaves the external tunnel alive");
         }
         finally
         {
-            cancellation.Cancel();
+            if (started && !process.HasExited) { process.Kill(); process.WaitForExit(3000); }
             GodotSettingsStore.Save(before);
             Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_DIR", previousDirectory);
             Environment.SetEnvironmentVariable("TUNNEL_CLIENT_PROFILE_FILE", previousFile);

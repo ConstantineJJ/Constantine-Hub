@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 - 2026-12-20 - Tunnel health port conflicts
+
+- Godot and Blender now share the Local Files fallback for verified Codex or in-process listener conflicts. Godot restart, recovery and project switching check the active endpoint. External tunnels retain their ownership.
+- Godot allows two seconds for editor status after connecting and avoids launching another editor when an existing listener fails to identify the project.
+- Windows release checks exercise all three adapters together with occupied health ports and run the Local Files server suite alongside Godot, Claudius and Helper checks.
+
 ## 0.8.2 - 2026-12-18 - Local Files and dashboard
 
 - Local Files detects a Codex or Hub conflict on the health port and lets Windows assign a free loopback port. Status checks verify the tunnel process, address, ID, command and MCP readiness. The next launch uses the configured port again when available.

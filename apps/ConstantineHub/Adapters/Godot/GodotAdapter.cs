@@ -48,7 +48,7 @@ internal sealed class GodotAdapter : TunnelProfileAdapterBase
         if (GodotSettingsStore.ProjectIssue(settings) is { } issue)
             return new(false, settings.ProjectRoot, plugin, false, ExecutableLocator.FindGodot(settings.GodotExecutable),
                 false, false, skills.Message, skills.Success, tunnel, issue, issue);
-        var editor = await GodotBridgeProbe.ProbeAsync(settings.EditorHost, settings.EditorPort, settings.ProjectRoot, cancellationToken);
+        var editor = await GodotBridgeProbe.ProbeAsync(settings.EditorHost, settings.EditorPort, settings.ProjectRoot, cancellationToken, replyTimeoutMs: 2000);
         var runtime = await GodotBridgeProbe.ProbeAsync(settings.RuntimeHost, settings.RuntimePort, settings.ProjectRoot, cancellationToken);
         return new(true, settings.ProjectRoot, plugin, editor.Connected, ExecutableLocator.FindGodot(settings.GodotExecutable), editor.Connected, runtime.Connected, skills.Message, skills.Success, tunnel,
             editor.Connected ? null : editor.Message, runtime.Connected ? null : runtime.Message);
@@ -63,7 +63,7 @@ internal sealed class GodotAdapter : TunnelProfileAdapterBase
             if (GodotProjectRegistry.SameProject(previous.ProjectRoot, projectRoot)) return;
             var candidate = previous with { ProjectRoot = Path.GetFullPath(projectRoot) };
             GodotSettingsStore.Validate(candidate);
-            var current = await TunnelRuntimeProbe.ProbeAsync(ProfileName, cancellationToken);
+            var current = await ProbeTunnelAsync(cancellationToken);
             if (!OwnsRunningTunnel && current.State is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable)
                 throw new InvalidOperationException("Stop the Godot tunnel in the launcher that owns it before switching projects. The current tunnel is managed outside Hub.");
             if (current.State == TunnelRuntimeState.Occupied)
@@ -141,7 +141,7 @@ internal sealed class GodotAdapter : TunnelProfileAdapterBase
 
     private async Task EnsureRecoveryOwnershipAsync(CancellationToken token)
     {
-        var current = await TunnelRuntimeProbe.ProbeAsync(ProfileName, token);
+        var current = await ProbeTunnelAsync(token);
         if (!OwnsRunningTunnel && current.State is TunnelRuntimeState.RunningExpected or TunnelRuntimeState.McpUnavailable)
             throw new ExternalTunnelControlException(DisplayName);
         if (current.State == TunnelRuntimeState.Occupied) throw new InvalidOperationException(current.Message);
@@ -191,15 +191,15 @@ internal sealed class GodotAdapter : TunnelProfileAdapterBase
 
         await EnsureTunnelProfileAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var selectedEditor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken);
-        if (_settings.AutoLaunchGodot && !selectedEditor.Connected && !selectedEditor.Message.Contains("another project", StringComparison.OrdinalIgnoreCase))
+        var selectedEditor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken, replyTimeoutMs: 2000);
+        if (_settings.AutoLaunchGodot && !selectedEditor.Connected && !selectedEditor.ListenerPresent)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LaunchGodot();
         }
         await base.StartAsync(cancellationToken);
 
-        var readyEditor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken);
+        var readyEditor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken, replyTimeoutMs: 2000);
         if (!readyEditor.Connected)
             Log("Tunnel is ready; " + readyEditor.Message + " Reload the selected project or enable its Constantine MCP editor plugin.");
     }
@@ -235,7 +235,7 @@ internal sealed class GodotAdapter : TunnelProfileAdapterBase
         }
 
         var plugin = GodotPluginInstaller.Inspect(_settings);
-        var editor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken);
+        var editor = await GodotBridgeProbe.ProbeAsync(_settings.EditorHost, _settings.EditorPort, _settings.ProjectRoot, cancellationToken, replyTimeoutMs: 2000);
         var runtime = await GodotBridgeProbe.ProbeAsync(_settings.RuntimeHost, _settings.RuntimePort, _settings.ProjectRoot, cancellationToken);
         var skills = VerifySkills(_settings);
         var executable = ExecutableLocator.FindGodot(_settings.GodotExecutable);

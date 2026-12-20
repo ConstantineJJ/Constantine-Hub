@@ -7,9 +7,11 @@ Manage local connections, inspect their health and keep Hub updated from GitHub 
 
 [Download the latest stable release](https://github.com/ConstantineJJ/Constantine-Hub/releases/latest)
 
-## Local Files health port
+## Tunnel health ports
 
-ConHub 0.8.2 checks the Windows owner of the configured loopback port. If Codex or the Hub itself already holds it, Start asks tunnel-client to bind a temporary loopback port. The log shows the selected address. Doctor can run during the conflict. The YAML profile, tunnel ID, MCP command and file permissions stay unchanged. Unknown listeners and external tunnels retain their existing protections.
+ConHub 0.8.3 checks the Windows owner of the configured loopback port for Godot, Blender and Local Files. If Codex or the Hub itself already holds it, Start asks tunnel-client to bind a temporary loopback port. The log shows the selected address. Doctor can run during the conflict. The YAML profile, tunnel ID, MCP command and file permissions stay unchanged. Unknown listeners and external tunnels retain their existing protections.
+
+For Godot the temporary address replaces only the tunnel health listener (normally 8082). The editor and runtime use their original ports (6262 and 6263 by default). A ready tunnel with a missing editor still requires attention. Check the selected project and its editor plugin. The runtime can be offline while the game is stopped.
 
 ## Blender MCP recovery
 

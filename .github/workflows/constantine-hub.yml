@@ -14,6 +14,7 @@ on:
       - 'apps/ConstantineHub.Updater/**'
       - 'apps/ConstantineHub.SmokeTests/**'
       - 'adapters/godot-mcp/**'
+      - 'adapters/local-files-mcp/**'
       - 'adapters/mcp-helper/**'
       - 'adapters/claudius-channel/**'
       - '.github/workflows/constantine-hub.yml'
@@ -24,6 +25,7 @@ on:
       - 'apps/ConstantineHub.Updater/**'
       - 'apps/ConstantineHub.SmokeTests/**'
       - 'adapters/godot-mcp/**'
+      - 'adapters/local-files-mcp/**'
       - 'adapters/mcp-helper/**'
       - 'adapters/claudius-channel/**'
       - '.github/workflows/constantine-hub.yml'
@@ -61,13 +63,32 @@ jobs:
         timeout-minutes: 2
         run: dotnet run --project apps/ConstantineHub.SmokeTests/ConstantineHub.SmokeTests.csproj -c Release
 
+      - name: Godot, Blender and Local Files concurrent health port conflicts
+        timeout-minutes: 2
+        run: |
+          python -m venv --without-pip apps/ConstantineHub.SmokeTests/bin/Release/net10.0-windows/adapters/godot-mcp/.venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project apps/ConstantineHub.SmokeTests -c Release --no-build -- --bridge-conflicts
+
+      - name: Local Files MCP server regressions
+        working-directory: adapters/local-files-mcp
+        run: |
+          python -m venv "$env:RUNNER_TEMP/files-test"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/files-test/Scripts/python.exe"
+          & $python -m pip install -e ".[test]"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -m pytest -q
+
       - name: C# semantic backend regression
         run: dotnet run --project adapters/mcp-helper/tests/McpHelper.Tests -c Release --artifacts-path artifacts/helper-tests
 
       - name: Godot MCP transport and bounded-response regressions
         run: |
           python -m pip install -e adapters/godot-mcp
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s adapters/godot-mcp/tests -p "test_*.py"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python adapters/godot-mcp/tests/smoke_mcp.py
 
       - name: Claudius channel gateway regressions
@@ -208,11 +229,11 @@ jobs:
           if-no-files-found: error
 
       - name: Publish explicitly approved stable release
-        # The approved 0.8.2 transition only. Subsequent releases require manual dispatch.
+        # The approved 0.8.3 transition only. Subsequent releases require manual dispatch.
         if: >-
           github.ref == 'refs/heads/main' &&
           ((github.event_name == 'workflow_dispatch' && inputs.publish_stable) ||
-           (github.event_name == 'push' && github.event.before == '222c21370f039addf02bccb1c08641f2e503a75a' && env.HUB_VERSION == '0.8.2'))
+           (github.event_name == 'push' && github.event.before == 'b9eb7da803ffc8ebb8e7913e6db11cf1fd1df221' && env.HUB_VERSION == '0.8.3'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
